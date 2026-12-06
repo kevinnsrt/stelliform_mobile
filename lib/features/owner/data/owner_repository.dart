@@ -36,6 +36,32 @@ class OwnerRepository {
 
   final Map<AnalyticsPeriod, OwnerDashboardSnapshot> _remoteSnapshots = {};
   List<AuthUser>? _remoteUsers;
+  final List<CustomerOption> _customers = [
+    const CustomerOption(
+      id: 1,
+      name: 'CV. Karya Mandiri Kontraktor',
+      phone: '0812-3344-5566',
+      address: 'Jl. Raya Kalimalang No. 88, Bekasi Barat',
+      notes: 'Pelanggan proyek langganan tempo 30 hari',
+      isActive: true,
+    ),
+    const CustomerOption(
+      id: 2,
+      name: 'Proyek Ruko Grand Galaxy',
+      phone: '0813-9988-1122',
+      address: 'Boulevard Grand Galaxy Blok RGA No. 14, Bekasi',
+      notes: 'Kirim pagi sebelum jam 10.00',
+      isActive: true,
+    ),
+    const CustomerOption(
+      id: 3,
+      name: 'Bapak Hendro Susilo',
+      phone: '0819-7765-4321',
+      address: 'Perum Harapan Indah Cluster Melati No. 7',
+      notes: 'Renovasi rumah tinggal',
+      isActive: true,
+    ),
+  ];
 
   /// Fetches live KPI metrics from `/finance/dashboard`, `/finance/rekap/pembayaran`,
   /// and `/gudang/stok-menipis` and updates the cached [OwnerDashboardSnapshot].
@@ -270,7 +296,7 @@ class OwnerRepository {
     return List.unmodifiable(users);
   }
 
-  /// Creates a new employee user account (`POST /api/v1/sistem/user`).
+  /// Creates a new employee user account (`POST /api/v1/owner/users`).
   Future<AuthUser> createStaffUser({
     required String name,
     required String email,
@@ -280,18 +306,30 @@ class OwnerRepository {
     String initialPassword = 'password123',
   }) async {
     if (enableRemoteSync && _apiClient != null) {
-      final res = await _apiClient.post<Map<String, dynamic>>(
-        ApiEndpoints.users,
-        data: {
-          'name': name.trim(),
-          'email': email.trim(),
-          'phone': phone.trim().isEmpty ? null : phone.trim(),
-          'password': initialPassword,
-          'role': role.backendCode,
-          'is_active': true,
-        },
-      );
-      final data = ApiClient.unwrapData(res.data);
+      final payload = {
+        'name': name.trim(),
+        'email': email.trim(),
+        'phone': phone.trim().isEmpty ? null : phone.trim(),
+        'password': initialPassword,
+        'role': role.registrationCode,
+        'is_active': true,
+      };
+      Map<String, dynamic>? responseBody;
+      try {
+        final res = await _apiClient.post<Map<String, dynamic>>(
+          ApiEndpoints.ownerUsers,
+          data: payload,
+        );
+        responseBody = res.data;
+      } on ApiException catch (error) {
+        if (error.statusCode != 404) rethrow;
+        final fallbackRes = await _apiClient.post<Map<String, dynamic>>(
+          ApiEndpoints.users,
+          data: {...payload, 'role': role.backendCode},
+        );
+        responseBody = fallbackRes.data;
+      }
+      final data = ApiClient.unwrapData(responseBody);
       if (data is Map<String, dynamic>) {
         final created = AuthUser.fromJson(data);
         _remoteUsers = [...?_remoteUsers, created];
@@ -307,6 +345,95 @@ class OwnerRepository {
       phone: phone,
       initialPassword: initialPassword,
     );
+  }
+
+  /// Returns master customers ordered in memory.
+  List<CustomerOption> getCustomers() => List.unmodifiable(_customers);
+
+  /// Fetches customers from `GET /api/v1/kasir/pelanggan`.
+  Future<List<CustomerOption>> fetchCustomers({String? search}) async {
+    final trimmed = search?.trim() ?? '';
+    if (!enableRemoteSync || _apiClient == null) {
+      if (trimmed.isEmpty) return getCustomers();
+      final q = trimmed.toLowerCase();
+      return _customers
+          .where(
+            (c) =>
+                c.name.toLowerCase().contains(q) ||
+                (c.phone ?? '').toLowerCase().contains(q) ||
+                (c.address ?? '').toLowerCase().contains(q),
+          )
+          .toList(growable: false);
+    }
+
+    final res = await _apiClient.get<Map<String, dynamic>>(
+      ApiEndpoints.customers,
+      queryParameters: {
+        'per_page': 100,
+        if (trimmed.isNotEmpty) 'search': trimmed,
+      },
+    );
+    final rawList = ApiClient.unwrapList(res.data);
+    final fetched = rawList
+        .map(CustomerOption.fromJson)
+        .toList(growable: false);
+    if (trimmed.isEmpty) {
+      _customers
+        ..clear()
+        ..addAll(fetched);
+    }
+    return fetched;
+  }
+
+  /// Creates a new customer (`POST /api/v1/kasir/pelanggan`).
+  Future<CustomerOption> createCustomer(CustomerOption draft) async {
+    if (enableRemoteSync && _apiClient != null) {
+      final res = await _apiClient.post<Map<String, dynamic>>(
+        ApiEndpoints.customers,
+        data: draft.toJson(),
+      );
+      final data = ApiClient.unwrapData(res.data);
+      if (data is Map<String, dynamic>) {
+        final created = CustomerOption.fromJson(data);
+        _customers.add(created);
+        return created;
+      }
+    }
+
+    final nextId = _customers.isEmpty
+        ? 1
+        : _customers.map((c) => c.id).reduce((a, b) => a > b ? a : b) + 1;
+    final created = draft.copyWith(id: nextId);
+    _customers.add(created);
+    return created;
+  }
+
+  /// Updates an existing customer (`PUT /api/v1/kasir/pelanggan/{id}`).
+  Future<CustomerOption> updateCustomer(CustomerOption updated) async {
+    if (enableRemoteSync && _apiClient != null && updated.id > 0) {
+      final res = await _apiClient.put<Map<String, dynamic>>(
+        ApiEndpoints.customerById(updated.id),
+        data: updated.toJson(),
+      );
+      final data = ApiClient.unwrapData(res.data);
+      if (data is Map<String, dynamic>) {
+        final synced = CustomerOption.fromJson(data);
+        _replaceCustomer(synced);
+        return synced;
+      }
+    }
+
+    _replaceCustomer(updated);
+    return updated;
+  }
+
+  void _replaceCustomer(CustomerOption updated) {
+    final idx = _customers.indexWhere((c) => c.id == updated.id);
+    if (idx != -1) {
+      _customers[idx] = updated;
+    } else {
+      _customers.add(updated);
+    }
   }
 
   /// Toggles an employee account's active status (`PATCH /api/v1/sistem/user/{id}/status`).

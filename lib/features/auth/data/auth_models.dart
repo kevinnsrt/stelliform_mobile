@@ -79,20 +79,47 @@ enum UserRole {
     UserRole.owner => '/owner/dashboard',
   };
 
-  /// Parses a backend or local role [code] into [UserRole].
-  static UserRole fromCode(String code) {
-    final normalized = code.trim().toUpperCase();
+  /// Role code string sent when creating staff accounts via `/owner/users`.
+  String get registrationCode => switch (this) {
+    UserRole.kasir => 'KASIR',
+    UserRole.staffGudang => 'GUDANG',
+    UserRole.kurir => 'DRIVER',
+    UserRole.finance => 'FINANCE',
+    UserRole.owner => 'OWNER',
+  };
+
+  /// Parses a backend or local role data into [UserRole].
+  static UserRole fromCode(dynamic roleData) {
+    final codeString = _extractRoleString(roleData);
+    final normalized = codeString.trim().toUpperCase();
     return switch (normalized) {
       'OWNER' => UserRole.owner,
       'FINANCE' => UserRole.finance,
       'GUDANG' || 'STAFF_GUDANG' || 'STAFFGUDANG' => UserRole.staffGudang,
-      'KURIR' => UserRole.kurir,
+      'KURIR' || 'DRIVER' => UserRole.kurir,
       'KASIR' => UserRole.kasir,
       _ => UserRole.values.firstWhere(
         (role) => role.name.toUpperCase() == normalized,
         orElse: () => UserRole.kasir,
       ),
     };
+  }
+
+  static String _extractRoleString(dynamic roleData) {
+    if (roleData == null) return 'KASIR';
+    if (roleData is String && roleData.trim().isNotEmpty) return roleData;
+    if (roleData is Map) {
+      final code =
+          roleData['code'] ??
+          roleData['name'] ??
+          roleData['slug'] ??
+          roleData['role'];
+      if (code != null) return code.toString();
+    }
+    if (roleData is List && roleData.isNotEmpty) {
+      return _extractRoleString(roleData.first);
+    }
+    return roleData.toString();
   }
 }
 
@@ -149,25 +176,61 @@ class AuthUser {
   bool hasPermission(String permission) => permissions.contains(permission);
 
   /// Creates an [AuthUser] from an API `UserResource` JSON map.
-  factory AuthUser.fromJson(Map<String, dynamic> json) {
+  factory AuthUser.fromJson(Map<String, dynamic> rawJson) {
+    final json =
+        (rawJson['user'] is Map<String, dynamic> && rawJson['id'] == null)
+        ? rawJson['user'] as Map<String, dynamic>
+        : rawJson;
+
     final rawPermissions = json['permissions'];
     final parsedPermissions = rawPermissions is List
-        ? rawPermissions.map((item) => item.toString()).toList(growable: false)
+        ? rawPermissions
+              .map((item) {
+                if (item is Map) {
+                  return (item['name'] ?? item['code'] ?? '').toString();
+                }
+                return item.toString();
+              })
+              .where((p) => p.isNotEmpty)
+              .toList(growable: false)
         : const <String>[];
 
-    final rawLastLogin = json['last_login_at'] as String?;
+    final rawLastLogin =
+        (json['last_login_at'] ?? json['terakhir_login']) as String?;
+
+    final rawPhone =
+        json['phone'] ?? json['telepon'] ?? json['no_hp'] ?? json['no_telepon'];
+    final phoneStr = rawPhone?.toString().trim();
+
+    final rawActive = json['is_active'] ?? json['active'] ?? json['status'];
+    final isActive = switch (rawActive) {
+      bool b => b,
+      int i => i != 0,
+      String s =>
+        s.trim() != '0' &&
+            s.trim().toLowerCase() != 'false' &&
+            s.trim().toLowerCase() != 'inactive',
+      _ => true,
+    };
+
+    final rawRole =
+        json['role'] ?? json['roles'] ?? json['role_code'] ?? json['role_name'];
 
     return AuthUser(
-      id: (json['id'] ?? '').toString(),
-      name: (json['name'] ?? json['nama'] ?? '').toString(),
+      id: (json['id'] ?? json['user_id'] ?? json['id_user'] ?? '').toString(),
+      name: (json['name'] ?? json['nama'] ?? json['full_name'] ?? '')
+          .toString(),
       email: (json['email'] ?? '').toString(),
-      role: UserRole.fromCode((json['role'] ?? 'KASIR').toString()),
-      roleLabel: json['role_label'] as String?,
-      branchName: json['branch_name'] as String? ?? 'TB. Dobrak Mandiri Pusat',
-      phone: (json['phone'] as String?)?.trim().isNotEmpty == true
-          ? (json['phone'] as String).trim()
+      role: UserRole.fromCode(rawRole),
+      roleLabel: (json['role_label'] ?? json['nama_role']) as String?,
+      branchName:
+          (json['branch_name'] ?? json['nama_cabang'] ?? json['branch'])
+              as String? ??
+          'TB. Dobrak Mandiri Pusat',
+      phone: (phoneStr != null && phoneStr.isNotEmpty && phoneStr != 'null')
+          ? phoneStr
           : '-',
-      isActive: json['is_active'] as bool? ?? true,
+      isActive: isActive,
       permissions: parsedPermissions,
       lastLoginAt: rawLastLogin != null
           ? DateTime.tryParse(rawLastLogin)

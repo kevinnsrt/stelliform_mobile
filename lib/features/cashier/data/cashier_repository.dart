@@ -1,6 +1,7 @@
 import 'package:stelliform_mobile/core/network/api_client.dart';
 import 'package:stelliform_mobile/core/network/api_endpoints.dart';
 import 'package:stelliform_mobile/features/cashier/data/cashier_models.dart';
+import 'package:stelliform_mobile/features/cashier/data/models/transaction_model.dart';
 
 /// Repository managing building material catalog (`GET /stok`), customers
 /// (`GET/POST /kasir/pelanggan`), POS orders (`POST /kasir/pesanan`), and receipts.
@@ -120,11 +121,11 @@ class CashierRepository {
       sku: 'PVC-RCK-34',
       name: 'Pipa PVC Rucika AW 3/4"',
       category: 'Pipa & Listrik',
-      baseUnit: ProductUnit.biji,
+      baseUnit: ProductUnit.batang,
       stockQuantity: 92,
       minStockThreshold: 30,
       unitOptions: [
-        ProductUnitOption(unit: ProductUnit.biji, price: 52000),
+        ProductUnitOption(unit: ProductUnit.batang, price: 52000),
         ProductUnitOption(
           unit: ProductUnit.meter,
           price: 14000,
@@ -142,11 +143,11 @@ class CashierRepository {
       sku: 'BSI-SNI-10',
       name: 'Besi Beton SNI 10mm Full (12m)',
       category: 'Besi & Kayu',
-      baseUnit: ProductUnit.biji,
+      baseUnit: ProductUnit.batang,
       stockQuantity: 8,
       minStockThreshold: 20,
       unitOptions: [
-        ProductUnitOption(unit: ProductUnit.biji, price: 82000),
+        ProductUnitOption(unit: ProductUnit.batang, price: 82000),
         ProductUnitOption(
           unit: ProductUnit.meter,
           price: 7200,
@@ -258,6 +259,15 @@ class CashierRepository {
     );
   }
 
+  /// Increases cached stock quantity for [productId] after Procurement Goods Receipt.
+  void incrementProductStock(String productId, double delta) {
+    final index = _catalog.indexWhere((item) => item.id == productId);
+    if (index == -1 || delta <= 0) return;
+    _catalog[index] = _catalog[index].copyWith(
+      stockQuantity: _catalog[index].stockQuantity + delta,
+    );
+  }
+
   /// Fetches live product catalog from `GET /api/v1/stok` and caches it.
   Future<List<ProductItem>> fetchProducts({
     String? search,
@@ -333,6 +343,25 @@ class CashierRepository {
     return names;
   }
 
+  final Map<String, TransactionModel> _transactionDetailCache = {};
+
+  /// Returns finalized POS receipts converted to [TransactionModel], newest-first.
+  List<TransactionModel> getTransactionHistoryModels() {
+    final models = _receipts.reversed
+        .map((receipt) {
+          final base = TransactionModel.fromReceipt(receipt);
+          final cached =
+              _transactionDetailCache[base.idTransaksi] ??
+              _transactionDetailCache[base.nomorStruk];
+          if (cached != null && cached.items.isNotEmpty && base.items.isEmpty) {
+            return base.copyWith(items: cached.items);
+          }
+          return cached ?? base;
+        })
+        .toList(growable: false);
+    return models;
+  }
+
   /// Fetches recent orders from `GET /api/v1/kasir/pesanan`.
   Future<List<TransactionReceipt>> fetchOrders({int perPage = 20}) async {
     if (!enableRemoteSync || _apiClient == null) {
@@ -353,6 +382,128 @@ class CashierRepository {
         ..addAll(parsed.reversed);
     }
     return parsed;
+  }
+
+  /// Fetches complete POS transaction history (`transaksi`) as [TransactionModel]s.
+  ///
+  /// When [enableRemoteSync] is true, hits `GET /api/v1/kasir/pesanan` (with JWT
+  /// authorization injected by `AuthInterceptor`), merging any cached itemized
+  /// `items` when list payloads omit `detail`.
+  Future<List<TransactionModel>> fetchTransactionHistory({
+    int perPage = 30,
+    String? search,
+  }) async {
+    final trimmedSearch = search?.trim() ?? '';
+    if (!enableRemoteSync || _apiClient == null) {
+      final local = getTransactionHistoryModels();
+      if (trimmedSearch.isEmpty) return local;
+      final q = trimmedSearch.toLowerCase();
+      return local
+          .where(
+            (tx) =>
+                tx.nomorStruk.toLowerCase().contains(q) ||
+                tx.namaPelanggan.toLowerCase().contains(q) ||
+                tx.namaKasir.toLowerCase().contains(q),
+          )
+          .toList(growable: false);
+    }
+
+    final response = await _apiClient.get<Map<String, dynamic>>(
+      ApiEndpoints.orders,
+      queryParameters: {
+        'per_page': perPage,
+        if (trimmedSearch.isNotEmpty) 'search': trimmedSearch,
+      },
+    );
+    final rawList = ApiClient.unwrapList(response.data);
+    final parsedModels = rawList
+        .map((raw) {
+          final model = TransactionModel.fromJson(raw);
+          final cached =
+              _transactionDetailCache[model.idTransaksi] ??
+              _transactionDetailCache[model.nomorStruk];
+          if (!model.hasLoadedItems &&
+              cached != null &&
+              cached.hasLoadedItems) {
+            return model.copyWith(items: cached.items);
+          }
+          if (model.hasLoadedItems) {
+            _transactionDetailCache[model.idTransaksi] = model;
+            _transactionDetailCache[model.nomorStruk] = model;
+          }
+          return model;
+        })
+        .toList(growable: false);
+
+    if (trimmedSearch.isEmpty) {
+      _receipts
+        ..clear()
+        ..addAll(parsedModels.map((m) => m.toReceipt()).toList().reversed);
+    }
+    return parsedModels;
+  }
+
+  /// Fetches full itemized details for transaction [id] when `items` are not yet loaded.
+  Future<TransactionModel> fetchTransactionDetail(String id) async {
+    final cached = _transactionDetailCache[id];
+    if (!enableRemoteSync || _apiClient == null) {
+      final localMatch = getTransactionHistoryModels().where(
+        (tx) => tx.idTransaksi == id || tx.nomorStruk == id,
+      );
+      if (localMatch.isNotEmpty) return localMatch.first;
+      if (cached != null) return cached;
+      throw StateError('Transaksi $id tidak ditemukan.');
+    }
+
+    final numericId = int.tryParse(id);
+    if (numericId == null) {
+      final localMatch = getTransactionHistoryModels().where(
+        (tx) => tx.idTransaksi == id || tx.nomorStruk == id,
+      );
+      if (localMatch.isNotEmpty) return localMatch.first;
+      throw const ApiException('ID transaksi tidak valid.');
+    }
+
+    Map<String, dynamic>? rawMap;
+    try {
+      final response = await _apiClient.get<Map<String, dynamic>>(
+        ApiEndpoints.orderReceipt(numericId),
+      );
+      final data = ApiClient.unwrapData(response.data);
+      if (data is Map<String, dynamic>) {
+        rawMap = data;
+      }
+    } on ApiException {
+      final fallback = await _apiClient.get<Map<String, dynamic>>(
+        ApiEndpoints.orderById(numericId),
+      );
+      final data = ApiClient.unwrapData(fallback.data);
+      if (data is Map<String, dynamic>) {
+        rawMap = data;
+      }
+    }
+
+    if (rawMap == null) {
+      if (cached != null) return cached;
+      throw const ApiException('Detail transaksi tidak ditemukan.');
+    }
+
+    final detailed = TransactionModel.fromJson(rawMap);
+    _transactionDetailCache[detailed.idTransaksi] = detailed;
+    _transactionDetailCache[detailed.nomorStruk] = detailed;
+
+    final receipt = detailed.toReceipt();
+    final idx = _receipts.indexWhere(
+      (r) =>
+          (r.transactionId != null &&
+              r.transactionId.toString() == detailed.idTransaksi) ||
+          r.invoiceNumber == detailed.nomorStruk,
+    );
+    if (idx != -1) {
+      _receipts[idx] = receipt;
+    }
+
+    return detailed;
   }
 
   /// Fetches itemized receipt details from `GET /api/v1/kasir/pesanan/{id}/struk`.

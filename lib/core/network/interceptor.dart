@@ -34,14 +34,18 @@ class AuthInterceptor extends Interceptor {
 
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
-    final token = _readToken();
-    if (token != null && token.isNotEmpty) {
-      options.headers['Authorization'] = 'Bearer $token';
-    }
+    final isLoginRequest = options.path.endsWith(ApiEndpoints.login);
 
-    final roleCode = _readRoleCode?.call();
-    if (roleCode != null && roleCode.isNotEmpty) {
-      options.headers['X-User-Role'] = roleCode;
+    if (!isLoginRequest) {
+      final token = _readToken();
+      if (token != null && token.isNotEmpty) {
+        options.headers['Authorization'] = 'Bearer $token';
+      }
+
+      final roleCode = _readRoleCode?.call();
+      if (roleCode != null && roleCode.isNotEmpty) {
+        options.headers['X-User-Role'] = roleCode;
+      }
     }
 
     options.headers['Accept'] = 'application/json';

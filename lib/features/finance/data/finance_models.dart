@@ -65,30 +65,64 @@ class ExpenseEntry {
   factory ExpenseEntry.fromProcurementJson(Map<String, dynamic> json) {
     final supplier = json['supplier'] as Map<String, dynamic>?;
     final pengaju = json['pengaju'] as Map<String, dynamic>?;
-    final items = json['item'] as List? ?? const [];
-    final estimatedTotal = items.whereType<Map<String, dynamic>>().fold<double>(
+    final rawItems =
+        (json['pengadaan_item'] ??
+                json['pengadaan_items'] ??
+                json['item'] ??
+                json['items'])
+            as List? ??
+        const [];
+    final itemsTotal = rawItems.whereType<Map<String, dynamic>>().fold<double>(
       0,
       (sum, item) {
-        final qty = (item['jumlah_diminta'] as num?)?.toDouble() ?? 0;
-        final est = (item['perkiraan_harga'] as num?)?.toDouble() ?? 0;
-        return sum + (qty * est);
+        final produk = item['produk'] as Map<String, dynamic>?;
+        final qty = _parseFinanceDouble(
+          item['jumlah_diminta'] ?? item['jumlah'] ?? item['qty'],
+        );
+        final est = _parseFinanceDouble(
+          item['perkiraan_harga'] ??
+              item['harga_pengadaan'] ??
+              item['harga_satuan'] ??
+              item['harga_beli'] ??
+              item['harga'] ??
+              produk?['harga_modal'] ??
+              produk?['harga'],
+        );
+        final lineSubtotal = _parseFinanceDouble(
+          item['subtotal'] ?? item['sub_total'] ?? item['total_harga'],
+        );
+        return sum + (lineSubtotal > 0 ? lineSubtotal : qty * est);
       },
     );
+    final headerTotal = _parseFinanceDouble(
+      json['total_estimasi'] ??
+          json['total_harga'] ??
+          json['total_perkiraan'] ??
+          json['total'],
+    );
+    final estimatedTotal = itemsTotal > 0 ? itemsTotal : headerTotal;
 
     return ExpenseEntry(
       id: (json['nomor_pengadaan'] ?? json['id_pengadaan'] ?? '').toString(),
       title:
-          'Pengadaan ${supplier?['nama_supplier'] ?? 'Supplier'} (${json['status_label'] ?? json['status'] ?? 'Draft'})',
+          'Pengadaan ${supplier?['nama_supplier'] ?? json['nama_supplier'] ?? 'Supplier'} (${json['status_label'] ?? json['status'] ?? 'Draft'})',
       category: ExpenseCategory.supplierPurchase,
       amount: estimatedTotal,
       date:
           DateTime.tryParse(json['tanggal_pengajuan'] as String? ?? '') ??
           DateTime.tryParse(json['created_at'] as String? ?? '') ??
           DateTime.now(),
-      recordedBy: (pengaju?['name'] ?? 'Gudang').toString(),
+      recordedBy: (pengaju?['name'] ?? json['nama_pengaju'] ?? 'Gudang')
+          .toString(),
       notes: (json['alasan'] as String?) ?? '',
     );
   }
+}
+
+double _parseFinanceDouble(dynamic value) {
+  if (value is num) return value.toDouble();
+  if (value is String) return double.tryParse(value.trim()) ?? 0;
+  return 0;
 }
 
 /// Monthly staff payroll payout item.

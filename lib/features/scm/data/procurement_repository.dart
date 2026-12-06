@@ -1,0 +1,800 @@
+import 'package:dio/dio.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:stelliform_mobile/core/network/api_client.dart';
+import 'package:stelliform_mobile/core/network/api_endpoints.dart';
+import 'package:stelliform_mobile/features/cashier/data/cashier_repository.dart';
+import 'package:stelliform_mobile/features/scm/data/models/procurement_model.dart';
+
+/// Repository managing Master Suppliers and Multi-level Procurement workflows
+/// backed by the `pengadaan` (header) and `pengadaan_item` (line items) tables:
+/// Gudang (`Diajukan`) -> Finance (`Verifikasi Finance`) -> Owner (`Disetujui`) -> Goods Receipt.
+class ProcurementRepository {
+  /// Creates a [ProcurementRepository].
+  ProcurementRepository({
+    required CashierRepository cashierRepository,
+    ApiClient? apiClient,
+    SharedPreferences? prefs,
+    this.enableRemoteSync = true,
+  }) : _cashierRepository = cashierRepository,
+       _apiClient = apiClient,
+       _prefs = prefs {
+    final saved = _prefs?.getStringList(_ownerApprovedPrefKey);
+    if (saved != null) {
+      _ownerFinalizedIds.addAll(saved);
+    }
+  }
+
+  static const String _ownerApprovedPrefKey = 'dm_owner_approved_po_ids';
+
+  final CashierRepository _cashierRepository;
+  final ApiClient? _apiClient;
+  final SharedPreferences? _prefs;
+
+  /// Whether procurement & supplier mutations hit the remote REST API.
+  final bool enableRemoteSync;
+
+  final Set<String> _financeForwardedIds = {};
+  final Set<String> _ownerFinalizedIds = {};
+  String _preferredDecisionMethod = 'PATCH';
+  String? _cachedApproveKeputusan;
+  String? _cachedRejectKeputusan;
+
+  final List<SupplierModel> _suppliers = [
+    const SupplierModel(
+      id: 'SUP-001',
+      namaSupplier: 'PT Indocement Tunggal Prakarsa',
+      kontakPerson: 'Bpk. Gunawan',
+      telepon: '021-8899-1100',
+      email: 'order@indocement-dist.id',
+      alamat: 'Jl. Mayor Oking Jayaatmaja No. 1, Citeureup',
+      catatan: 'Pemasok resmi Semen Tiga Roda & Mortar',
+      isActive: true,
+    ),
+    const SupplierModel(
+      id: 'SUP-002',
+      namaSupplier: 'CV Sinar Baja Konstruksi',
+      kontakPerson: 'Ibu Ratna',
+      telepon: '021-5544-2211',
+      email: 'sales@sinarbaja.id',
+      alamat: 'Kawasan Industri Jababeka Blok K-12, Bekasi',
+      catatan: 'Besi beton SNI, pipa PVC, & material struktur',
+      isActive: true,
+    ),
+    const SupplierModel(
+      id: 'SUP-003',
+      namaSupplier: 'PT Keramik Roman Nusantara',
+      kontakPerson: 'Bpk. Darmawan',
+      telepon: '021-7766-3322',
+      email: 'distribusi@romanceramics.co.id',
+      alamat: 'Jl. Raya Serang Km 24, Tangerang',
+      catatan: 'Keramik & granit lantai/dinding',
+      isActive: true,
+    ),
+    const SupplierModel(
+      id: 'SUP-004',
+      namaSupplier: 'UD Pasir Lumajang Jaya',
+      kontakPerson: 'Bpk. Slamet',
+      telepon: '0813-4455-6677',
+      email: 'armada@pasirlumajang.id',
+      alamat: 'Pool Tambang Pasir Selatan, Bekasi Timur',
+      catatan: 'Pasir cor, batu split, & sirtu curah',
+      isActive: true,
+    ),
+  ];
+
+  late final List<ProcurementOrderModel> _orders = [
+    ProcurementOrderModel(
+      idPengadaan: 'PO-001',
+      nomorPengadaan: 'PO-20261206-001',
+      supplier: _suppliers[0],
+      namaPengaju: 'Budi Santoso',
+      tanggalPengajuan: DateTime(2026, 12, 6, 8, 15),
+      status: ProcurementStatus.diajukan,
+      alasan: 'Stok Semen Tiga Roda di bawah batas minimum (12 sak).',
+      items: const [
+        ProcurementItemModel(
+          idItem: 'POI-1',
+          idProduk: 'PRD-001',
+          namaProduk: 'Semen Tiga Roda 50 Kg',
+          sku: 'SMN-TR-50',
+          satuan: 'Sak',
+          jumlahDiminta: 100,
+          perkiraanHarga: 58000,
+        ),
+      ],
+    ),
+    ProcurementOrderModel(
+      idPengadaan: 'PO-002',
+      nomorPengadaan: 'PO-20261205-014',
+      supplier: _suppliers[1],
+      namaPengaju: 'Budi Santoso',
+      tanggalPengajuan: DateTime(2026, 12, 5, 14, 30),
+      status: ProcurementStatus.verifikasiFinance,
+      alasan: 'Restock Besi Beton 10mm untuk pesanan proyek Ruko Galaxy.',
+      disetujuiFinanceOleh: 'Nadia Permata',
+      tanggalVerifikasiFinance: DateTime(2026, 12, 5, 16, 10),
+      items: const [
+        ProcurementItemModel(
+          idItem: 'POI-2',
+          idProduk: 'PRD-008',
+          namaProduk: 'Besi Beton SNI 10mm Full (12m)',
+          sku: 'BSI-SNI-10',
+          satuan: 'Batang',
+          jumlahDiminta: 60,
+          perkiraanHarga: 72000,
+        ),
+      ],
+    ),
+    ProcurementOrderModel(
+      idPengadaan: 'PO-003',
+      nomorPengadaan: 'PO-20261204-009',
+      supplier: _suppliers[3],
+      namaPengaju: 'Budi Santoso',
+      tanggalPengajuan: DateTime(2026, 12, 4, 9, 45),
+      status: ProcurementStatus.disetujui,
+      alasan: 'Pasir cor menipis jelang pengiriman akhir pekan.',
+      disetujuiFinanceOleh: 'Nadia Permata',
+      tanggalVerifikasiFinance: DateTime(2026, 12, 4, 11, 20),
+      disetujuiOwnerOleh: 'Hendra Wijaya',
+      tanggalApprovalOwner: DateTime(2026, 12, 4, 13, 0),
+      items: const [
+        ProcurementItemModel(
+          idItem: 'POI-3',
+          idProduk: 'PRD-004',
+          namaProduk: 'Pasir Lumajang Super Cor',
+          sku: 'PSR-LMJ-01',
+          satuan: 'Kubik',
+          jumlahDiminta: 12,
+          perkiraanHarga: 310000,
+        ),
+      ],
+    ),
+  ];
+
+  /// Returns all master suppliers.
+  List<SupplierModel> getSuppliers() => List.unmodifiable(_suppliers);
+
+  /// Returns active master suppliers for dropdown selectors.
+  List<SupplierModel> getActiveSuppliers() =>
+      _suppliers.where((s) => s.isActive).toList(growable: false);
+
+  /// Returns all procurement orders ordered newest-first.
+  List<ProcurementOrderModel> getOrders() =>
+      List.unmodifiable(_orders.reversed);
+
+  /// Whether [order] is still awaiting Owner's final approval.
+  ///
+  /// Backends without a distinct `VERIFIKASI_FINANCE` enum persist `DISETUJUI`
+  /// right after Finance verification; treat those rows as pending Owner review
+  /// until Owner finalizes them locally or via `disetujui_owner_oleh`.
+  bool isPendingOwnerApproval(ProcurementOrderModel order) {
+    if (order.status == ProcurementStatus.verifikasiFinance) return true;
+    if (order.status == ProcurementStatus.disetujui &&
+        order.disetujuiOwnerOleh == null &&
+        !_ownerFinalizedIds.contains(order.idPengadaan)) {
+      return true;
+    }
+    return false;
+  }
+
+  /// Fetches live suppliers from `GET /api/v1/gudang/supplier`.
+  Future<List<SupplierModel>> fetchSuppliers({String? search}) async {
+    final trimmed = search?.trim() ?? '';
+    if (!enableRemoteSync || _apiClient == null) {
+      if (trimmed.isEmpty) return getSuppliers();
+      final q = trimmed.toLowerCase();
+      return _suppliers
+          .where(
+            (s) =>
+                s.namaSupplier.toLowerCase().contains(q) ||
+                s.kontakPerson.toLowerCase().contains(q) ||
+                s.telepon.toLowerCase().contains(q),
+          )
+          .toList(growable: false);
+    }
+
+    try {
+      final res = await _apiClient.get<Map<String, dynamic>>(
+        ApiEndpoints.suppliers,
+        queryParameters: {
+          'per_page': 100,
+          if (trimmed.isNotEmpty) 'search': trimmed,
+        },
+      );
+      final rawList = ApiClient.unwrapList(res.data);
+      final fetched = rawList
+          .map(SupplierModel.fromJson)
+          .toList(growable: false);
+      if (trimmed.isEmpty && fetched.isNotEmpty) {
+        _suppliers
+          ..clear()
+          ..addAll(fetched);
+      }
+      return fetched;
+    } on ApiException catch (error) {
+      // Finance & non-Gudang roles do not own supplier master permissions; keep fallback list.
+      if (error.statusCode == 403 || error.statusCode == 404) {
+        return getSuppliers();
+      }
+      rethrow;
+    }
+  }
+
+  /// Creates a new supplier (`POST /api/v1/gudang/supplier`).
+  Future<SupplierModel> createSupplier(SupplierModel draft) async {
+    if (enableRemoteSync && _apiClient != null) {
+      final res = await _apiClient.post<Map<String, dynamic>>(
+        ApiEndpoints.suppliers,
+        data: draft.toJson(),
+      );
+      final data = ApiClient.unwrapData(res.data);
+      if (data is Map<String, dynamic>) {
+        final created = SupplierModel.fromJson(data);
+        _suppliers.add(created);
+        return created;
+      }
+    }
+
+    final created = draft.copyWith(
+      id: 'SUP-${(_suppliers.length + 1).toString().padLeft(3, '0')}',
+    );
+    _suppliers.add(created);
+    return created;
+  }
+
+  /// Updates an existing supplier (`PUT /api/v1/gudang/supplier/{id}`).
+  Future<SupplierModel> updateSupplier(SupplierModel updated) async {
+    if (enableRemoteSync && _apiClient != null && updated.numericId != null) {
+      final res = await _apiClient.put<Map<String, dynamic>>(
+        ApiEndpoints.supplierById(updated.numericId!),
+        data: updated.toJson(),
+      );
+      final data = ApiClient.unwrapData(res.data);
+      if (data is Map<String, dynamic>) {
+        final synced = SupplierModel.fromJson(data);
+        _replaceSupplier(synced);
+        return synced;
+      }
+    }
+
+    _replaceSupplier(updated);
+    return updated;
+  }
+
+  /// Fetches live procurement orders (`pengadaan` + `pengadaan_item`), hydrating
+  /// item rows & prices from the detail endpoint whenever list items omit prices.
+  Future<List<ProcurementOrderModel>> fetchProcurements({
+    String endpoint = ApiEndpoints.procurement,
+  }) async {
+    if (!enableRemoteSync || _apiClient == null) {
+      return getOrders();
+    }
+
+    Response<Map<String, dynamic>> res;
+    String activeEndpoint = endpoint;
+    try {
+      res = await _apiClient.get<Map<String, dynamic>>(
+        activeEndpoint,
+        queryParameters: {'per_page': 50},
+      );
+    } on ApiException catch (error) {
+      if ((error.statusCode == 404 || error.statusCode == 403) &&
+          activeEndpoint == ApiEndpoints.ownerProcurement) {
+        activeEndpoint = ApiEndpoints.financeProcurement;
+        try {
+          res = await _apiClient.get<Map<String, dynamic>>(
+            activeEndpoint,
+            queryParameters: {'per_page': 50},
+          );
+        } on ApiException catch (fallbackError) {
+          if (fallbackError.statusCode == 404 ||
+              fallbackError.statusCode == 403) {
+            activeEndpoint = ApiEndpoints.procurement;
+            res = await _apiClient.get<Map<String, dynamic>>(
+              activeEndpoint,
+              queryParameters: {'per_page': 50},
+            );
+          } else {
+            rethrow;
+          }
+        }
+      } else {
+        rethrow;
+      }
+    }
+
+    final rawList = ApiClient.unwrapList(res.data);
+    final hydrated = <ProcurementOrderModel>[];
+
+    for (final raw in rawList) {
+      var order = ProcurementOrderModel.fromJson(raw);
+
+      // Hydrate `pengadaan_item` rows & prices from detail endpoint when omitted by list.
+      if (order.needsItemHydration && order.numericId != null) {
+        final detailed = await _tryFetchProcurementDetail(
+          order.numericId!,
+          preferFinanceEndpoint:
+              activeEndpoint == ApiEndpoints.financeProcurement,
+        );
+        if (detailed != null && detailed.items.isNotEmpty) {
+          order = order.copyWith(
+            items: detailed.items,
+            headerTotalEstimasi: detailed.headerTotalEstimasi,
+          );
+        }
+      }
+
+      if (_financeForwardedIds.contains(order.idPengadaan) &&
+          order.status == ProcurementStatus.disetujui) {
+        order = order.copyWith(status: ProcurementStatus.verifikasiFinance);
+      } else if (order.status == ProcurementStatus.disetujui &&
+          order.disetujuiOwnerOleh == null &&
+          !_ownerFinalizedIds.contains(order.idPengadaan)) {
+        order = order.copyWith(status: ProcurementStatus.verifikasiFinance);
+      }
+      hydrated.add(order);
+    }
+
+    _orders
+      ..clear()
+      ..addAll(hydrated.reversed);
+    return getOrders();
+  }
+
+  Future<ProcurementOrderModel?> _tryFetchProcurementDetail(
+    int id, {
+    required bool preferFinanceEndpoint,
+  }) async {
+    final endpoints = preferFinanceEndpoint
+        ? [
+            ApiEndpoints.financeProcurementById(id),
+            ApiEndpoints.procurementById(id),
+          ]
+        : [
+            ApiEndpoints.procurementById(id),
+            ApiEndpoints.financeProcurementById(id),
+          ];
+
+    for (final path in endpoints) {
+      try {
+        final detailRes = await _apiClient!.get<Map<String, dynamic>>(path);
+        final data = ApiClient.unwrapData(detailRes.data);
+        if (data is Map<String, dynamic>) {
+          return ProcurementOrderModel.fromJson(data);
+        }
+      } on ApiException {
+        // Try alternate detail endpoint cleanly.
+      }
+    }
+    return null;
+  }
+
+  /// Stage 1 (Gudang): Submits a new Purchase Order (`pengadaan` + `pengadaan_item`)
+  /// with initial status `Diajukan`.
+  Future<ProcurementOrderModel> submitPurchaseOrder({
+    required SupplierModel supplier,
+    required List<ProcurementItemModel> items,
+    required String alasan,
+    required String requestedBy,
+  }) async {
+    final now = DateTime.now();
+    final poNumber =
+        'PO-${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}-${(_orders.length + 1).toString().padLeft(3, '0')}';
+
+    if (enableRemoteSync && _apiClient != null) {
+      final res = await _apiClient.post<Map<String, dynamic>>(
+        ApiEndpoints.procurement,
+        data: {
+          'id_supplier': supplier.numericId ?? supplier.id,
+          'alasan': alasan.trim(),
+          'item': items.map((item) => item.toPayload()).toList(),
+        },
+      );
+      final data = ApiClient.unwrapData(res.data);
+      if (data is Map<String, dynamic>) {
+        var created = ProcurementOrderModel.fromJson(data);
+        if (created.items.isEmpty) {
+          created = created.copyWith(items: List.unmodifiable(items));
+        }
+        _orders.add(created);
+        return created;
+      }
+    }
+
+    final created = ProcurementOrderModel(
+      idPengadaan: 'PO-${(_orders.length + 1).toString().padLeft(3, '0')}',
+      nomorPengadaan: poNumber,
+      supplier: supplier,
+      namaPengaju: requestedBy,
+      tanggalPengajuan: now,
+      status: ProcurementStatus.diajukan,
+      alasan: alasan.trim(),
+      items: List.unmodifiable(items),
+    );
+    _orders.add(created);
+    return created;
+  }
+
+  /// Stage 2 (Finance): Approves & forwards PO (`Diajukan` -> `Verifikasi Finance`)
+  /// or rejects (`Ditolak`) with mandatory reason note.
+  Future<ProcurementOrderModel> financeVerifyOrder(
+    String idPengadaan, {
+    required bool approve,
+    required String verifierName,
+    String? rejectionNote,
+    Map<String, double>? updatedUnitPrices,
+  }) async {
+    final index = _orders.indexWhere((o) => o.idPengadaan == idPengadaan);
+    if (index == -1) {
+      throw StateError('Pengajuan PO $idPengadaan tidak ditemukan.');
+    }
+    var current = _orders[index];
+    if (current.status != ProcurementStatus.diajukan) {
+      throw StateError(
+        'Hanya PO berstatus Diajukan yang bisa diverifikasi Finance.',
+      );
+    }
+
+    if (updatedUnitPrices != null && updatedUnitPrices.isNotEmpty) {
+      final patchedItems = current.items
+          .map((item) {
+            final key = item.idItem ?? item.idProduk;
+            final nextPrice =
+                updatedUnitPrices[key] ?? updatedUnitPrices[item.idProduk];
+            if (nextPrice != null && nextPrice > 0) {
+              return item.copyWith(perkiraanHarga: nextPrice);
+            }
+            return item;
+          })
+          .toList(growable: false);
+      current = current.copyWith(items: patchedItems);
+    }
+
+    final cleanNote = rejectionNote?.trim();
+    if (!approve && (cleanNote == null || cleanNote.isEmpty)) {
+      throw const FormatException('Catatan alasan penolakan wajib diisi.');
+    }
+
+    if (enableRemoteSync && _apiClient != null && current.numericId != null) {
+      final itemPayload = current.items
+          .map((item) => item.toPayload())
+          .toList(growable: false);
+
+      final candidates = approve
+          ? _orderedCandidates(_cachedApproveKeputusan, const [
+              'VERIFIKASI_FINANCE',
+              'DISETUJUI',
+              'SETUJUI',
+              'setujui',
+              'APPROVE',
+              'approve',
+              'TERIMA',
+              'terima',
+              'DISETUJUI_PENUH',
+              'disetujui',
+              'SETUJU',
+              'ACC',
+              'acc',
+            ])
+          : _orderedCandidates(_cachedRejectKeputusan, const [
+              'DITOLAK',
+              'TOLAK',
+              'tolak',
+              'REJECT',
+              'reject',
+              'ditolak',
+            ]);
+
+      final payloads = candidates
+          .map(
+            (keputusan) => <String, dynamic>{
+              'keputusan': keputusan,
+              'disetujui': approve,
+              if (cleanNote != null && cleanNote.isNotEmpty) ...{
+                'catatan': cleanNote,
+                'catatan_penolakan': cleanNote,
+                'alasan': cleanNote,
+              },
+              if (approve && itemPayload.isNotEmpty) 'item': itemPayload,
+            },
+          )
+          .toList(growable: false);
+
+      final acceptedPayload = await _sendDecisionWithFallback(
+        path: ApiEndpoints.financeProcurementDecide(current.numericId!),
+        payloadVariants: payloads,
+      );
+      final acceptedKeputusan = acceptedPayload?['keputusan'] as String?;
+      if (acceptedKeputusan != null) {
+        if (approve) {
+          _cachedApproveKeputusan = acceptedKeputusan;
+        } else {
+          _cachedRejectKeputusan = acceptedKeputusan;
+        }
+      }
+    }
+
+    if (approve) {
+      _financeForwardedIds.add(current.idPengadaan);
+    } else {
+      _financeForwardedIds.remove(current.idPengadaan);
+    }
+
+    final updated = current.copyWith(
+      status: approve
+          ? ProcurementStatus.verifikasiFinance
+          : ProcurementStatus.ditolak,
+      disetujuiFinanceOleh: approve ? verifierName : null,
+      tanggalVerifikasiFinance: approve ? DateTime.now() : null,
+      catatanPenolakan: approve ? null : cleanNote,
+    );
+    _orders[index] = updated;
+    return updated;
+  }
+
+  /// Stage 3 (Owner): Final approval (`Verifikasi Finance` -> `Disetujui`)
+  /// or rejection (`Ditolak`) with note.
+  Future<ProcurementOrderModel> ownerApproveOrder(
+    String idPengadaan, {
+    required bool approve,
+    required String approverName,
+    String? rejectionNote,
+  }) async {
+    final index = _orders.indexWhere((o) => o.idPengadaan == idPengadaan);
+    if (index == -1) {
+      throw StateError('Pengajuan PO $idPengadaan tidak ditemukan.');
+    }
+    final current = _orders[index];
+    if (current.status != ProcurementStatus.verifikasiFinance &&
+        current.status != ProcurementStatus.disetujui) {
+      throw StateError(
+        'Hanya PO berstatus Verifikasi Finance yang dapat diputuskan Owner.',
+      );
+    }
+
+    final cleanNote = rejectionNote?.trim();
+    if (!approve && (cleanNote == null || cleanNote.isEmpty)) {
+      throw const FormatException('Catatan alasan penolakan wajib diisi.');
+    }
+
+    if (enableRemoteSync && _apiClient != null && current.numericId != null) {
+      final candidates = approve
+          ? _orderedCandidates(_cachedApproveKeputusan, const [
+              'DISETUJUI',
+              'SETUJUI',
+              'setujui',
+              'APPROVE',
+              'approve',
+              'TERIMA',
+              'terima',
+              'disetujui',
+            ])
+          : _orderedCandidates(_cachedRejectKeputusan, const [
+              'DITOLAK',
+              'TOLAK',
+              'tolak',
+              'REJECT',
+              'reject',
+              'ditolak',
+            ]);
+
+      final payloads = candidates
+          .map(
+            (keputusan) => <String, dynamic>{
+              'keputusan': keputusan,
+              'disetujui': approve,
+              if (cleanNote != null && cleanNote.isNotEmpty) ...{
+                'catatan': cleanNote,
+                'catatan_penolakan': cleanNote,
+                'alasan': cleanNote,
+              },
+            },
+          )
+          .toList(growable: false);
+
+      try {
+        await _sendDecisionWithFallback(
+          path: ApiEndpoints.ownerProcurementDecide(current.numericId!),
+          payloadVariants: payloads,
+        );
+      } on ApiException catch (error) {
+        if (error.statusCode != 404) rethrow;
+        try {
+          await _sendDecisionWithFallback(
+            path: ApiEndpoints.financeProcurementDecide(current.numericId!),
+            payloadVariants: payloads,
+          );
+        } on ApiException catch (financeError) {
+          // shortcut: single-stage backend rejects re-deciding an already-DISETUJUI row via /putuskan; replace when /owner/pengadaan exists
+          final alreadyDecidedOnBackend =
+              approve &&
+              (financeError.statusCode == 400 ||
+                  financeError.statusCode == 409 ||
+                  financeError.statusCode == 422);
+          if (!alreadyDecidedOnBackend) rethrow;
+        }
+      }
+    }
+
+    _financeForwardedIds.remove(current.idPengadaan);
+    if (approve) {
+      _ownerFinalizedIds.add(current.idPengadaan);
+      await _prefs?.setStringList(
+        _ownerApprovedPrefKey,
+        _ownerFinalizedIds.toList(growable: false),
+      );
+    } else {
+      _ownerFinalizedIds.remove(current.idPengadaan);
+      await _prefs?.setStringList(
+        _ownerApprovedPrefKey,
+        _ownerFinalizedIds.toList(growable: false),
+      );
+    }
+
+    final updated = current.copyWith(
+      status: approve ? ProcurementStatus.disetujui : ProcurementStatus.ditolak,
+      disetujuiOwnerOleh: approve ? approverName : null,
+      tanggalApprovalOwner: approve ? DateTime.now() : null,
+      catatanPenolakan: approve ? null : cleanNote,
+    );
+    _orders[index] = updated;
+    return updated;
+  }
+
+  List<String> _orderedCandidates(String? preferred, List<String> defaults) {
+    if (preferred == null) return defaults;
+    return [preferred, ...defaults.where((c) => c != preferred)];
+  }
+
+  /// Sends a decision request using [_preferredDecisionMethod] (`PATCH`/`POST`/`PUT`)
+  /// across compatible Laravel `keputusan` payload variants, remembering what works.
+  Future<Map<String, dynamic>?> _sendDecisionWithFallback({
+    required String path,
+    required List<Map<String, dynamic>> payloadVariants,
+  }) async {
+    final apiClient = _apiClient!;
+    final methodOrder = [
+      _preferredDecisionMethod,
+      ...['PATCH', 'POST', 'PUT'].where((m) => m != _preferredDecisionMethod),
+    ];
+
+    ApiException? lastError;
+
+    for (final payload in payloadVariants) {
+      var triedMinimalPayload = false;
+      var activePayload = payload;
+
+      while (true) {
+        var nextPayloadFallback = false;
+
+        for (final method in methodOrder) {
+          try {
+            switch (method) {
+              case 'POST':
+                await apiClient.post<Map<String, dynamic>>(
+                  path,
+                  data: activePayload,
+                );
+                break;
+              case 'PUT':
+                await apiClient.put<Map<String, dynamic>>(
+                  path,
+                  data: activePayload,
+                );
+                break;
+              default:
+                await apiClient.patch<Map<String, dynamic>>(
+                  path,
+                  data: activePayload,
+                );
+            }
+            _preferredDecisionMethod = method;
+            return activePayload;
+          } on ApiException catch (error) {
+            lastError = error;
+            // Wrong HTTP verb for route -> try next verb with same payload.
+            if (error.statusCode == 405 || error.statusCode == 404) {
+              continue;
+            }
+            if (error.statusCode == 422 || error.statusCode == 400) {
+              final detail = error.detailedMessage.toLowerCase();
+              // If extra fields like `item` or `disetujui` caused validation error
+              // (not `keputusan`), retry once with minimal `{keputusan, catatan}`.
+              if (!detail.contains('keputusan') &&
+                  !triedMinimalPayload &&
+                  (activePayload.containsKey('item') ||
+                      activePayload.containsKey('disetujui'))) {
+                triedMinimalPayload = true;
+                activePayload = {
+                  'keputusan': activePayload['keputusan'],
+                  if (activePayload.containsKey('catatan'))
+                    'catatan': activePayload['catatan'],
+                };
+                nextPayloadFallback = true;
+                break;
+              }
+              break;
+            }
+            rethrow;
+          }
+        }
+
+        if (!nextPayloadFallback) {
+          break;
+        }
+      }
+    }
+
+    if (lastError != null) {
+      throw lastError;
+    }
+    return null;
+  }
+
+  /// Post-Approval Goods Receipt (Gudang): Receives approved PO items into warehouse stock.
+  Future<ProcurementOrderModel> receiveGoods(
+    String idPengadaan, {
+    required String receiverName,
+    String? deliveryNote,
+  }) async {
+    final index = _orders.indexWhere((o) => o.idPengadaan == idPengadaan);
+    if (index == -1) {
+      throw StateError('PO $idPengadaan tidak ditemukan.');
+    }
+    final current = _orders[index];
+    if (current.status != ProcurementStatus.disetujui) {
+      throw StateError(
+        'Goods Receipt hanya dapat diproses setelah PO disetujui Owner.',
+      );
+    }
+
+    if (enableRemoteSync && _apiClient != null && current.numericId != null) {
+      await _apiClient.post<Map<String, dynamic>>(
+        ApiEndpoints.procurementReceive(current.numericId!),
+        data: {
+          if (deliveryNote != null && deliveryNote.trim().isNotEmpty)
+            'catatan': deliveryNote.trim(),
+          'item': current.items
+              .map(
+                (item) => {
+                  if (item.idItem != null && int.tryParse(item.idItem!) != null)
+                    'id_pengadaan_item': int.parse(item.idItem!),
+                  'id_produk': int.tryParse(item.idProduk) ?? item.idProduk,
+                  'jumlah_diterima': item.jumlahDiminta,
+                },
+              )
+              .toList(),
+        },
+      );
+    }
+
+    final updatedItems = current.items
+        .map((item) {
+          _cashierRepository.incrementProductStock(
+            item.idProduk,
+            item.jumlahDiminta,
+          );
+          return item.copyWith(jumlahDiterima: item.jumlahDiminta);
+        })
+        .toList(growable: false);
+
+    final updated = current.copyWith(
+      status: ProcurementStatus.selesaiDiterima,
+      items: updatedItems,
+      diterimaOleh: receiverName,
+      tanggalDiterima: DateTime.now(),
+      catatanPenerimaan: deliveryNote?.trim(),
+    );
+    _orders[index] = updated;
+    return updated;
+  }
+
+  void _replaceSupplier(SupplierModel supplier) {
+    final idx = _suppliers.indexWhere((s) => s.id == supplier.id);
+    if (idx != -1) {
+      _suppliers[idx] = supplier;
+    } else {
+      _suppliers.add(supplier);
+    }
+  }
+}

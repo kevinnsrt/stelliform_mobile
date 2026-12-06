@@ -168,6 +168,11 @@ class _PosCheckoutScreenState extends State<PosCheckoutScreen>
               onPressed: cashier.isCatalogLoading ? null : cashier.loadCatalog,
             ),
           IconButton(
+            tooltip: 'Riwayat Transaksi',
+            icon: const Icon(Icons.history_rounded),
+            onPressed: () => context.go(AppRoutes.receiptHistory),
+          ),
+          IconButton(
             tooltip: 'Lihat Struk Terakhir',
             icon: const Icon(Icons.receipt_long_rounded),
             onPressed: () => context.go(AppRoutes.receipt),

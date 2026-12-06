@@ -3,7 +3,7 @@ abstract final class ApiEndpoints {
   /// Base URL pointing to the local Laravel ERP backend (`http://192.168.1.43:8080/api/v1`).
   static const String baseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'http://192.168.1.43:8080/api/v1',
+    defaultValue: 'https://stelliform-esd.user.cloudjkt02.com/api/v1',
   );
 
   // 1. Authentication & Utilities
@@ -69,10 +69,14 @@ abstract final class ApiEndpoints {
   static String procurementReceive(int id) =>
       '/gudang/pengadaan/$id/penerimaan';
   static const String financeProcurement = '/finance/pengadaan';
+  static String financeProcurementById(int id) => '/finance/pengadaan/$id';
   static String financeProcurementDecide(int id) =>
       '/finance/pengadaan/$id/putuskan';
   static String financeProcurementClose(int id) =>
       '/finance/pengadaan/$id/tutup';
+  static const String ownerProcurement = '/owner/pengadaan';
+  static String ownerProcurementDecide(int id) =>
+      '/owner/pengadaan/$id/putuskan';
 
   // 10. Finance (Read-Only Analytics & Recaps)
   static const String financeDashboard = '/finance/dashboard';
@@ -91,6 +95,7 @@ abstract final class ApiEndpoints {
   static String financeExportCsv(String type) => '/finance/rekap/$type/ekspor';
 
   // 11. Sistem (Owner Administration)
+  static const String ownerUsers = '/owner/users';
   static const String userRoles = '/sistem/user/opsi-role';
   static const String users = '/sistem/user';
   static String userById(int userId) => '/sistem/user/$userId';

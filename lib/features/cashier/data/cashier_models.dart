@@ -6,7 +6,8 @@ enum ProductUnit {
   meter,
   kubik,
   biji,
-  dus;
+  dus,
+  batang;
 
   /// Human-readable Indonesian unit label.
   String get label => switch (this) {
@@ -15,6 +16,7 @@ enum ProductUnit {
     ProductUnit.kubik => 'Kubik',
     ProductUnit.biji => 'Biji',
     ProductUnit.dus => 'Dus',
+    ProductUnit.batang => 'Batang',
   };
 
   /// Abbreviated unit symbol used on compact badges and receipts.
@@ -24,6 +26,17 @@ enum ProductUnit {
     ProductUnit.kubik => 'm³',
     ProductUnit.biji => 'pcs',
     ProductUnit.dus => 'dus',
+    ProductUnit.batang => 'btg',
+  };
+
+  /// Canonical lowercase backend `satuan` string for API synchronization.
+  String get backendValue => switch (this) {
+    ProductUnit.sak => 'sak',
+    ProductUnit.meter => 'meter',
+    ProductUnit.kubik => 'kubik',
+    ProductUnit.biji => 'biji',
+    ProductUnit.dus => 'dus',
+    ProductUnit.batang => 'batang',
   };
 
   /// Whether fractional quantities (e.g. `1.5 m³` or `2.5 m`) are allowed.
@@ -45,14 +58,17 @@ enum ProductUnit {
     return '${qty.toStringAsFixed(1)} $unitText';
   }
 
-  /// Parses free-text backend `satuan` values into a matching [ProductUnit].
+  /// Parses free-text backend `satuan` values into a matching [ProductUnit]
+  /// with safe fallback to [ProductUnit.biji] for empty or custom units.
   static ProductUnit fromString(String? raw) {
     final normalized = (raw ?? '').trim().toLowerCase();
     return switch (normalized) {
       'sak' || 'zak' => ProductUnit.sak,
-      'meter' || 'm' || 'roll' => ProductUnit.meter,
+      'meter' || 'm' || 'mtr' || 'roll' => ProductUnit.meter,
       'kubik' || 'm3' || 'm³' => ProductUnit.kubik,
       'dus' || 'box' || 'kardus' || 'pack' => ProductUnit.dus,
+      'batang' || 'btg' || 'lonjor' => ProductUnit.batang,
+      'biji' || 'pcs' || 'buah' || 'unit' || '' => ProductUnit.biji,
       _ => ProductUnit.biji,
     };
   }
@@ -198,13 +214,53 @@ class CustomerOption {
 
   /// Parses a [CustomerOption] from `PelangganResource` JSON.
   factory CustomerOption.fromJson(Map<String, dynamic> json) {
+    final rawActive = json['is_active'];
+    final active = rawActive is bool
+        ? rawActive
+        : (rawActive is num ? rawActive != 0 : true);
     return CustomerOption(
-      id: (json['id_pelanggan'] as num?)?.toInt() ?? 0,
-      name: (json['nama_pelanggan'] ?? '').toString(),
-      phone: json['telepon'] as String?,
-      address: json['alamat'] as String?,
-      notes: json['catatan'] as String?,
-      isActive: json['is_active'] as bool? ?? true,
+      id: (json['id_pelanggan'] ?? json['id'] ?? 0) is num
+          ? ((json['id_pelanggan'] ?? json['id']) as num).toInt()
+          : int.tryParse(
+                  (json['id_pelanggan'] ?? json['id'] ?? '').toString(),
+                ) ??
+                0,
+      name: (json['nama_pelanggan'] ?? json['name'] ?? '').toString(),
+      phone: (json['telepon'] ?? json['phone']) as String?,
+      address: (json['alamat'] ?? json['address']) as String?,
+      notes: (json['catatan'] ?? json['notes']) as String?,
+      isActive: active,
+    );
+  }
+
+  /// Serializes this customer for create/update REST requests.
+  Map<String, dynamic> toJson() {
+    return {
+      'nama_pelanggan': name.trim(),
+      if (phone != null && phone!.trim().isNotEmpty) 'telepon': phone!.trim(),
+      if (address != null && address!.trim().isNotEmpty)
+        'alamat': address!.trim(),
+      if (notes != null && notes!.trim().isNotEmpty) 'catatan': notes!.trim(),
+      'is_active': isActive,
+    };
+  }
+
+  /// Returns a copy with selectively updated fields.
+  CustomerOption copyWith({
+    int? id,
+    String? name,
+    String? phone,
+    String? address,
+    String? notes,
+    bool? isActive,
+  }) {
+    return CustomerOption(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      phone: phone ?? this.phone,
+      address: address ?? this.address,
+      notes: notes ?? this.notes,
+      isActive: isActive ?? this.isActive,
     );
   }
 }
@@ -276,6 +332,10 @@ class ProductItem {
     return null;
   }
 
+  /// Alias for [ProductItem.fromJson] supporting map-based DTO parsers.
+  factory ProductItem.fromMap(Map<String, dynamic> map) =>
+      ProductItem.fromJson(map);
+
   /// Parses a [ProductItem] from a Laravel `StokResource` JSON payload.
   factory ProductItem.fromJson(Map<String, dynamic> json) {
     final kategoriMap = json['kategori'];
@@ -283,26 +343,33 @@ class ProductItem {
         ? (kategoriMap['nama_kategori'] as String? ?? 'Material Umum')
         : (json['category'] as String? ?? 'Material Umum');
 
-    final rawSatuan = (json['satuan'] as String? ?? 'pcs').trim();
-    final mappedUnit = ProductUnit.fromString(rawSatuan);
-    final sellingPrice = (json['harga'] as num?)?.toDouble() ?? 0;
+    final rawSatuanInput = (json['satuan'] ?? json['unit'] ?? '')
+        .toString()
+        .trim();
+    final mappedUnit = ProductUnit.fromString(rawSatuanInput);
+    final resolvedRawLabel = rawSatuanInput.isEmpty
+        ? mappedUnit.label
+        : rawSatuanInput;
+    final sellingPrice = _parseProductDouble(json['harga']);
 
     return ProductItem(
       id: (json['id_produk'] ?? json['id'] ?? '').toString(),
       sku: (json['kode_sku'] ?? '').toString(),
       name: (json['nama_produk'] ?? '').toString(),
-      categoryId: (json['id_kategori'] as num?)?.toInt(),
+      categoryId: _parseProductInt(json['id_kategori']),
       category: categoryName,
       baseUnit: mappedUnit,
-      rawUnitLabel: rawSatuan,
-      stockQuantity: (json['kuantitas'] as num?)?.toDouble() ?? 0,
-      minStockThreshold: (json['stok_minimum'] as num?)?.toDouble() ?? 5,
-      costPrice: (json['harga_modal'] as num?)?.toDouble(),
+      rawUnitLabel: resolvedRawLabel,
+      stockQuantity: _parseProductDouble(json['kuantitas']),
+      minStockThreshold: _parseProductDouble(json['stok_minimum'], fallback: 5),
+      costPrice: json['harga_modal'] == null
+          ? null
+          : _parseProductDouble(json['harga_modal']),
       unitOptions: [
         ProductUnitOption(
           unit: mappedUnit,
           price: sellingPrice,
-          customLabel: rawSatuan,
+          customLabel: resolvedRawLabel,
         ),
       ],
     );
@@ -557,4 +624,17 @@ class TransactionReceipt {
       notes: json['catatan'] as String?,
     );
   }
+}
+
+double _parseProductDouble(dynamic value, {double fallback = 0}) {
+  if (value is num) return value.toDouble();
+  if (value is String) return double.tryParse(value.trim()) ?? fallback;
+  return fallback;
+}
+
+int? _parseProductInt(dynamic value) {
+  if (value is int) return value;
+  if (value is num) return value.toInt();
+  if (value is String) return int.tryParse(value.trim());
+  return null;
 }

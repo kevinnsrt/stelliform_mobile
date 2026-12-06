@@ -205,6 +205,28 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
                 ),
               ],
             ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                ActionChip(
+                  avatar: const Icon(Icons.fact_check_rounded, size: 16),
+                  label: const Text('Approval PO'),
+                  onPressed: () => context.go(AppRoutes.ownerProcurement),
+                ),
+                ActionChip(
+                  avatar: const Icon(Icons.factory_rounded, size: 16),
+                  label: const Text('Master Supplier'),
+                  onPressed: () => context.go(AppRoutes.supplierManagement),
+                ),
+                ActionChip(
+                  avatar: const Icon(Icons.groups_rounded, size: 16),
+                  label: const Text('Master Pelanggan'),
+                  onPressed: () => context.go(AppRoutes.customerManagement),
+                ),
+              ],
+            ),
             const SizedBox(height: 12),
 
             // 4 Core Executive KPI Cards (flat 10px containers)
@@ -571,21 +593,26 @@ class _ExecutiveKpiCard extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Icon(icon, color: accentColor, size: 20),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: accentColor.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Text(
-                    badgeText,
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w700,
-                      color: accentColor,
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: accentColor.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                      badgeText,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        color: accentColor,
+                      ),
                     ),
                   ),
                 ),

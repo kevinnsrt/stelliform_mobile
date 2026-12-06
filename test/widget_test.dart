@@ -17,6 +17,13 @@ import 'package:stelliform_mobile/features/auth/data/auth_repository.dart';
 import 'package:stelliform_mobile/features/cashier/controllers/cashier_controller.dart';
 import 'package:stelliform_mobile/features/cashier/data/cashier_models.dart';
 import 'package:stelliform_mobile/features/cashier/data/cashier_repository.dart';
+import 'package:stelliform_mobile/features/cashier/data/models/product_model.dart'
+    as product_dto;
+import 'package:stelliform_mobile/features/cashier/data/models/transaction_model.dart';
+import 'package:stelliform_mobile/features/finance/data/finance_repository.dart';
+import 'package:stelliform_mobile/features/owner/data/owner_repository.dart';
+import 'package:stelliform_mobile/features/scm/data/models/procurement_model.dart';
+import 'package:stelliform_mobile/features/scm/data/procurement_repository.dart';
 import 'package:stelliform_mobile/features/scm/data/scm_models.dart';
 import 'package:stelliform_mobile/features/scm/data/scm_repository.dart';
 import 'package:stelliform_mobile/main.dart';
@@ -125,8 +132,11 @@ void main() {
   });
 
   group('REST API v1 Client & Repositories', () {
-    test('ApiEndpoints targets http://192.168.1.43:8080/api/v1', () {
-      expect(ApiEndpoints.baseUrl, 'http://192.168.1.43:8080/api/v1');
+    test('ApiEndpoints targets expected base URL and paths', () {
+      expect(
+        ApiEndpoints.baseUrl,
+        'https://stelliform-esd.user.cloudjkt02.com/api/v1',
+      );
       expect(ApiEndpoints.login, '/auth/login');
       expect(ApiEndpoints.products, '/stok');
       expect(ApiEndpoints.orders, '/kasir/pesanan');
@@ -706,6 +716,628 @@ void main() {
       expect(find.text('Penggajian Karyawan (Payroll)'), findsOneWidget);
       expect(find.text('Siti Rahayu'), findsOneWidget);
       expect(find.text('Rp 4.150.000'), findsOneWidget);
+    },
+  );
+
+  test(
+    'TransactionModel and CashierRepository fetchTransactionHistory + fetchTransactionDetail',
+    () async {
+      final apiClient = ApiClient(readToken: () => 'jwt-kasir-history');
+      final mockAdapter = _MockDioAdapter((options, body) {
+        if (options.path == ApiEndpoints.orders && options.method == 'GET') {
+          return ResponseBody.fromString(
+            jsonEncode({
+              'status': 'success',
+              'data': {
+                'data': [
+                  {
+                    'id_transaksi': 77,
+                    'nomor_struk': 'INV-20261130-077',
+                    'tanggal_transaksi': '2026-11-30T10:15:00+07:00',
+                    'total_pembayaran': 340000,
+                    'jenis_pembayaran': 'QRIS',
+                    'status_pembayaran': 'LUNAS',
+                    'jumlah_bayar': 340000,
+                    'kembalian': 0,
+                    'biaya_angkut': 25000,
+                    'detail_count': 2,
+                    'pelanggan': {'nama_pelanggan': 'CV Maju Bangun'},
+                    'pengguna': {'nama': 'Rina Kasir'},
+                  },
+                ],
+              },
+            }),
+            200,
+            headers: {
+              Headers.contentTypeHeader: [Headers.jsonContentType],
+            },
+          );
+        }
+
+        if (options.path == ApiEndpoints.orderReceipt(77) &&
+            options.method == 'GET') {
+          return ResponseBody.fromString(
+            jsonEncode({
+              'status': 'success',
+              'data': {
+                'id_transaksi': 77,
+                'nomor_struk': 'INV-20261130-077',
+                'tanggal_transaksi': '2026-11-30T10:15:00+07:00',
+                'total_pembayaran': 340000,
+                'jenis_pembayaran': 'QRIS',
+                'status_pembayaran': 'LUNAS',
+                'jumlah_bayar': 340000,
+                'kembalian': 0,
+                'biaya_angkut': 25000,
+                'catatan': 'Kirim ke proyek utara',
+                'pelanggan': {'nama_pelanggan': 'CV Maju Bangun'},
+                'pengguna': {'nama': 'Rina Kasir'},
+                'items': [
+                  {
+                    'id_detail': 501,
+                    'id_produk': 1,
+                    'nama_produk_snapshot': 'Semen Tiga Roda 50 Kg',
+                    'satuan': 'sak',
+                    'jumlah': 3,
+                    'harga_satuan': 70000,
+                    'sub_total': 210000,
+                    'status_barang': 'DIAMBIL',
+                  },
+                  {
+                    'id_detail': 502,
+                    'id_produk': 2,
+                    'nama_produk_snapshot': 'Besi Beton Polos 10mm SNI',
+                    'satuan': 'batang',
+                    'jumlah': 1,
+                    'harga_satuan': 105000,
+                    'sub_total': 105000,
+                    'status_barang': 'MENUNGGU_DIANTAR',
+                  },
+                ],
+              },
+            }),
+            200,
+            headers: {
+              Headers.contentTypeHeader: [Headers.jsonContentType],
+            },
+          );
+        }
+
+        throw StateError(
+          'Unexpected endpoint: ${options.method} ${options.path}',
+        );
+      });
+      apiClient.dio.httpClientAdapter = mockAdapter;
+
+      final repo = CashierRepository(
+        apiClient: apiClient,
+        enableRemoteSync: true,
+      );
+      final List<TransactionModel> history = await repo
+          .fetchTransactionHistory();
+
+      expect(history, hasLength(1));
+      expect(history.first.nomorStruk, 'INV-20261130-077');
+      expect(history.first.jenisPembayaran, 'QRIS');
+      expect(history.first.totalItemCount, 2);
+      expect(history.first.hasLoadedItems, isFalse);
+
+      final detailed = await repo.fetchTransactionDetail('77');
+      expect(detailed.items, hasLength(2));
+      expect(detailed.items[0].namaProdukSnapshot, 'Semen Tiga Roda 50 Kg');
+      expect(detailed.items[0].statusBarangLabel, 'Ambil Langsung');
+      expect(detailed.items[1].statusBarangLabel, 'Perlu Dikirim');
+      expect(detailed.subtotal, 315000);
+      expect(detailed.biayaAngkut, 25000);
+      expect(
+        mockAdapter.requests.every(
+          (r) => r.headers['Authorization'] == 'Bearer jwt-kasir-history',
+        ),
+        isTrue,
+      );
+    },
+  );
+
+  testWidgets(
+    'ReceiptListScreen filters transactions and opens ReceiptDetailSheet without overflow',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(const DobrakMandiriApp(enableRemoteSync: false));
+      await tester.pumpAndSettle();
+
+      await _signInViaForm(tester, 'kasir@dobrakmandiri.id');
+
+      await tester.tap(find.byTooltip('Riwayat Transaksi'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Riwayat Transaksi & Struk'), findsOneWidget);
+      expect(find.text('INV-20261126-002'), findsOneWidget);
+      expect(find.text('INV-20261126-001'), findsOneWidget);
+
+      await tester.enterText(
+        find.byKey(const ValueKey('receipt_search_field')),
+        '002',
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('INV-20261126-002'), findsOneWidget);
+      expect(find.text('INV-20261126-001'), findsNothing);
+
+      await tester.tap(find.text('INV-20261126-002'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Stelliform by Dobrak Mandiri'), findsOneWidget);
+      expect(find.text('Total Pembayaran'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('sheet_locked_thermal_print')),
+        findsOneWidget,
+      );
+
+      final shareBtn = find.byKey(
+        const ValueKey('sheet_share_digital_receipt'),
+      );
+      await tester.ensureVisible(shareBtn);
+      await tester.tap(shareBtn);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Struk Digital Disalin (Siap Dibagikan)'),
+        findsOneWidget,
+      );
+
+      final lockedThermalBtn = find.byKey(
+        const ValueKey('sheet_locked_thermal_print'),
+      );
+      await tester.ensureVisible(lockedThermalBtn);
+      await tester.tap(lockedThermalBtn);
+      await tester.pumpAndSettle();
+      expect(find.text(BackendFeatureFlags.unsupportedMessage), findsOneWidget);
+    },
+  );
+
+  test(
+    'ProductItem.fromMap synchronizes batang, lowercase units, and custom fallbacks safely',
+    () {
+      final besi = product_dto.ProductItem.fromMap({
+        'id_produk': 88,
+        'kode_sku': 'BSI-10',
+        'nama_produk': 'Besi Beton 10mm',
+        'satuan': '  batang ',
+        'harga': '85000',
+        'kuantitas': '15',
+        'stok_minimum': 5,
+      });
+      expect(besi.baseUnit, ProductUnit.batang);
+      expect(besi.baseUnit.label, 'Batang');
+      expect(besi.rawUnitLabel, 'batang');
+      expect(besi.defaultOption.price, 85000);
+
+      final customCat = product_dto.ProductItem.fromMap({
+        'id_produk': 89,
+        'kode_sku': 'CAT-05',
+        'nama_produk': 'Cat Tembok 5Kg',
+        'satuan': 'kaleng',
+        'harga': 145000,
+        'kuantitas': 10,
+      });
+      expect(customCat.baseUnit, ProductUnit.biji);
+      expect(customCat.rawUnitLabel, 'kaleng');
+
+      final missingSatuan = product_dto.ProductItem.fromMap({
+        'id_produk': 90,
+        'kode_sku': 'MISC-1',
+        'nama_produk': 'Paku Beton',
+        'harga': 12000,
+        'kuantitas': 25,
+      });
+      expect(missingSatuan.baseUnit, ProductUnit.biji);
+    },
+  );
+
+  test(
+    'Multi-level Procurement transitions Diajukan -> Verifikasi Finance -> Disetujui -> Goods Receipt',
+    () async {
+      final cashierRepo = CashierRepository(enableRemoteSync: false);
+      final procRepo = ProcurementRepository(
+        cashierRepository: cashierRepo,
+        enableRemoteSync: false,
+      );
+
+      final semenBefore = cashierRepo
+          .getProducts()
+          .firstWhere((p) => p.id == 'PRD-001')
+          .stockQuantity;
+
+      final supplier = procRepo.getActiveSuppliers().first;
+      final created = await procRepo.submitPurchaseOrder(
+        supplier: supplier,
+        alasan: 'Restock mingguan semen',
+        requestedBy: 'Budi Gudang',
+        items: const [
+          ProcurementItemModel(
+            idProduk: 'PRD-001',
+            namaProduk: 'Semen Tiga Roda 50 Kg',
+            sku: 'SMN-TR-50',
+            satuan: 'Sak',
+            jumlahDiminta: 30,
+            perkiraanHarga: 58000,
+          ),
+        ],
+      );
+      expect(created.status, ProcurementStatus.diajukan);
+
+      // Finance rejection requires mandatory reason note
+      await expectLater(
+        () => procRepo.financeVerifyOrder(
+          created.idPengadaan,
+          approve: false,
+          verifierName: 'Nadia Finance',
+          rejectionNote: '   ',
+        ),
+        throwsA(isA<FormatException>()),
+      );
+
+      final forwarded = await procRepo.financeVerifyOrder(
+        created.idPengadaan,
+        approve: true,
+        verifierName: 'Nadia Finance',
+      );
+      expect(forwarded.status, ProcurementStatus.verifikasiFinance);
+
+      final approved = await procRepo.ownerApproveOrder(
+        created.idPengadaan,
+        approve: true,
+        approverName: 'Hendra Owner',
+      );
+      expect(approved.status, ProcurementStatus.disetujui);
+
+      final received = await procRepo.receiveGoods(
+        created.idPengadaan,
+        receiverName: 'Budi Gudang',
+        deliveryNote: 'DO-001',
+      );
+      expect(received.status, ProcurementStatus.selesaiDiterima);
+
+      final semenAfter = cashierRepo
+          .getProducts()
+          .firstWhere((p) => p.id == 'PRD-001')
+          .stockQuantity;
+      expect(semenAfter, semenBefore + 30);
+    },
+  );
+
+  test(
+    'OwnerRepository.createStaffUser posts to /owner/users with password & DRIVER role + RBAC permissions',
+    () async {
+      final apiClient = ApiClient(readToken: () => 'jwt-owner');
+      final adapter = _MockDioAdapter((options, body) {
+        if (options.path == ApiEndpoints.ownerUsers &&
+            options.method == 'POST') {
+          expect(body['name'], 'Rizal Driver');
+          expect(body['password'], 'rahasia123');
+          expect(body['role'], 'DRIVER');
+          return _jsonResponse({
+            'success': true,
+            'data': {
+              'id': 42,
+              'name': 'Rizal Driver',
+              'email': 'rizal.driver@dobrakmandiri.id',
+              'phone': '0812999888',
+              'role': 'DRIVER',
+              'is_active': true,
+            },
+          });
+        }
+        throw StateError('Unexpected path: ${options.path}');
+      });
+      apiClient.dio.httpClientAdapter = adapter;
+
+      final authRepo = AuthRepository(
+        apiClient: apiClient,
+        enableRemoteSync: true,
+      );
+      final cashierRepo = CashierRepository(
+        apiClient: apiClient,
+        enableRemoteSync: false,
+      );
+      final scmRepo = ScmRepository(
+        cashierRepository: cashierRepo,
+        enableRemoteSync: false,
+      );
+      final financeRepo = FinanceRepository(
+        cashierRepository: cashierRepo,
+        enableRemoteSync: false,
+      );
+      final ownerRepo = OwnerRepository(
+        authRepository: authRepo,
+        cashierRepository: cashierRepo,
+        scmRepository: scmRepo,
+        financeRepository: financeRepo,
+        apiClient: apiClient,
+        enableRemoteSync: true,
+      );
+
+      final createdUser = await ownerRepo.createStaffUser(
+        name: 'Rizal Driver',
+        email: 'rizal.driver@dobrakmandiri.id',
+        role: UserRole.kurir,
+        branchName: 'Pusat',
+        phone: '0812999888',
+        initialPassword: 'rahasia123',
+      );
+      expect(createdUser.role, UserRole.kurir);
+      expect(createdUser.numericId, 42);
+
+      // Verify strict RBAC isolation for new procurement & master routes
+      expect(
+        RbacGuard.canAccess(UserRole.staffGudang, AppRoutes.procurement),
+        isTrue,
+      );
+      expect(
+        RbacGuard.canAccess(UserRole.staffGudang, AppRoutes.financeProcurement),
+        isFalse,
+      );
+      expect(
+        RbacGuard.canAccess(UserRole.finance, AppRoutes.financeProcurement),
+        isTrue,
+      );
+      expect(
+        RbacGuard.canAccess(UserRole.finance, AppRoutes.ownerProcurement),
+        isFalse,
+      );
+      expect(
+        RbacGuard.canAccess(UserRole.kasir, AppRoutes.supplierManagement),
+        isFalse,
+      );
+      expect(
+        RbacGuard.canAccess(UserRole.owner, AppRoutes.supplierManagement),
+        isTrue,
+      );
+      expect(
+        RbacGuard.canAccess(UserRole.owner, AppRoutes.customerManagement),
+        isTrue,
+      );
+    },
+  );
+
+  testWidgets(
+    'Owner Supplier, Customer, Procurement, and User screens render without overflow on 360x800 viewport',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(const DobrakMandiriApp(enableRemoteSync: false));
+      await tester.pumpAndSettle();
+
+      await _signInViaForm(tester, 'owner@dobrakmandiri.id');
+      expect(find.text('Approval PO'), findsOneWidget);
+
+      await tester.tap(find.text('Master Supplier'));
+      await tester.pumpAndSettle();
+      expect(find.text('Master Data Supplier'), findsOneWidget);
+      expect(find.text('PT Indocement Tunggal Prakarsa'), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.menu));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Master Data Pelanggan'));
+      await tester.pumpAndSettle();
+      expect(find.text('Master Data Pelanggan'), findsOneWidget);
+      expect(find.text('CV. Karya Mandiri Kontraktor'), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.menu));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Approval Pengadaan (PO)'));
+      await tester.pumpAndSettle();
+      expect(find.text('Approval Pengadaan (Owner)'), findsOneWidget);
+      expect(find.text('PO-20261205-014'), findsOneWidget);
+    },
+  );
+
+  test(
+    'ProcurementRepository hydrates pengadaan + pengadaan_item prices and handles Finance PATCH/POST + 422 fallback cleanly',
+    () async {
+      final apiClient = ApiClient(readToken: () => 'jwt-finance');
+      var decisionAttempts = 0;
+      var backendStatus = 'DIAJUKAN';
+
+      final adapter = _MockDioAdapter((options, body) {
+        // Verify Finance procurement load never hits /gudang/supplier when includeSuppliers is false,
+        // and hydrates detail when list omits `pengadaan_item` prices.
+        if (options.path == ApiEndpoints.financeProcurement &&
+            options.method == 'GET') {
+          return _jsonResponse({
+            'success': true,
+            'data': [
+              {
+                'id_pengadaan': 55,
+                'nomor_pengadaan': 'PO-20261206-055',
+                'status': backendStatus,
+                'tanggal_pengajuan': '2026-12-06T09:00:00Z',
+                'supplier': {
+                  'id_supplier': 1,
+                  'nama_supplier': 'PT Semen Jaya',
+                },
+                'pengaju': {'name': 'Budi Gudang'},
+              },
+            ],
+          });
+        }
+
+        if (options.path == ApiEndpoints.financeProcurementById(55) &&
+            options.method == 'GET') {
+          return _jsonResponse({
+            'success': true,
+            'data': {
+              'id_pengadaan': 55,
+              'nomor_pengadaan': 'PO-20261206-055',
+              'status': backendStatus,
+              'pengadaan_item': [
+                {
+                  'id_pengadaan_item': 901,
+                  'id_produk': 10,
+                  'nama_produk': 'Semen Tiga Roda 50 Kg',
+                  'satuan': 'sak',
+                  'jumlah_diminta': '50',
+                  'harga_satuan': '61000.00',
+                },
+              ],
+            },
+          });
+        }
+
+        if (options.path == ApiEndpoints.financeProcurementDecide(55)) {
+          decisionAttempts++;
+          // Simulate Laravel route requiring POST (405 on PATCH) + expecting SETUJUI ("Keputusan tidak dikenal.")
+          if (options.method == 'PATCH') {
+            return _jsonResponse({
+              'success': false,
+              'message': 'Method Not Allowed',
+            }, statusCode: 405);
+          }
+          if (options.method == 'POST' && body['keputusan'] != 'SETUJUI') {
+            return _jsonResponse({
+              'success': false,
+              'message': 'Data yang dikirim tidak valid.',
+              'errors': {
+                'keputusan': ['Keputusan tidak dikenal.'],
+              },
+            }, statusCode: 422);
+          }
+          if (options.method == 'POST' && body['keputusan'] == 'SETUJUI') {
+            backendStatus = 'DISETUJUI';
+            return _jsonResponse({
+              'success': true,
+              'data': {'id_pengadaan': 55, 'status': 'DISETUJUI'},
+            });
+          }
+        }
+
+        throw StateError(
+          'Unexpected request: ${options.method} ${options.path}',
+        );
+      });
+      apiClient.dio.httpClientAdapter = adapter;
+
+      final cashierRepo = CashierRepository(enableRemoteSync: false);
+      final procRepo = ProcurementRepository(
+        cashierRepository: cashierRepo,
+        apiClient: apiClient,
+        enableRemoteSync: true,
+      );
+
+      final orders = await procRepo.fetchProcurements(
+        endpoint: ApiEndpoints.financeProcurement,
+      );
+      expect(orders, hasLength(1));
+      expect(orders.first.items, hasLength(1));
+      expect(orders.first.items.first.perkiraanHarga, 61000);
+      expect(orders.first.totalEstimasi, 3050000);
+
+      final verified = await procRepo.financeVerifyOrder(
+        '55',
+        approve: true,
+        verifierName: 'Nadia Finance',
+      );
+      expect(verified.status, ProcurementStatus.verifikasiFinance);
+      expect(decisionAttempts, greaterThanOrEqualTo(3));
+
+      // Verify refresh preserves Owner stage (`Verifikasi Finance`) even when backend DB stored `DISETUJUI`
+      final refreshed = await procRepo.fetchProcurements(
+        endpoint: ApiEndpoints.financeProcurement,
+      );
+      expect(refreshed.first.status, ProcurementStatus.verifikasiFinance);
+    },
+  );
+
+  test(
+    'Fresh Owner session surfaces backend DISETUJUI (Finance-verified) PO for Owner approval and persists finalization',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+
+      final apiClient = ApiClient(readToken: () => 'jwt-owner');
+      final adapter = _MockDioAdapter((options, body) {
+        if (options.path == ApiEndpoints.ownerProcurement &&
+            options.method == 'GET') {
+          return _jsonResponse({
+            'success': false,
+            'message': 'Not Found',
+          }, statusCode: 404);
+        }
+        if (options.path == ApiEndpoints.financeProcurement &&
+            options.method == 'GET') {
+          return _jsonResponse({
+            'success': true,
+            'data': [
+              {
+                'id_pengadaan': 88,
+                'nomor_pengadaan': 'PGD/2026/12/0001',
+                'status': 'DISETUJUI',
+                'supplier': {
+                  'id_supplier': 1,
+                  'nama_supplier': 'PT Semen Nusantara',
+                },
+                'pengadaan_item': [
+                  {
+                    'id_pengadaan_item': 1,
+                    'id_produk': 5,
+                    'nama_produk': 'Kosen',
+                    'satuan': 'unit',
+                    'jumlah_diminta': 5,
+                    'harga_satuan': 200000,
+                  },
+                ],
+              },
+            ],
+          });
+        }
+        if (options.path == ApiEndpoints.ownerProcurementDecide(88)) {
+          return _jsonResponse({'success': false}, statusCode: 404);
+        }
+        if (options.path == ApiEndpoints.financeProcurementDecide(88)) {
+          return _jsonResponse({
+            'success': false,
+            'message': 'Sudah diputuskan Finance.',
+          }, statusCode: 422);
+        }
+        throw StateError('Unexpected: ${options.method} ${options.path}');
+      });
+      apiClient.dio.httpClientAdapter = adapter;
+
+      final repo1 = ProcurementRepository(
+        cashierRepository: CashierRepository(enableRemoteSync: false),
+        apiClient: apiClient,
+        prefs: prefs,
+        enableRemoteSync: true,
+      );
+      final loaded1 = await repo1.fetchProcurements(
+        endpoint: ApiEndpoints.ownerProcurement,
+      );
+      expect(loaded1.single.status, ProcurementStatus.verifikasiFinance);
+      expect(repo1.isPendingOwnerApproval(loaded1.single), isTrue);
+
+      final approved = await repo1.ownerApproveOrder(
+        '88',
+        approve: true,
+        approverName: 'Hendra Owner',
+      );
+      expect(approved.status, ProcurementStatus.disetujui);
+
+      // Simulate fresh login / restart with persisted SharedPreferences
+      final repo2 = ProcurementRepository(
+        cashierRepository: CashierRepository(enableRemoteSync: false),
+        apiClient: apiClient,
+        prefs: prefs,
+        enableRemoteSync: true,
+      );
+      final loaded2 = await repo2.fetchProcurements(
+        endpoint: ApiEndpoints.ownerProcurement,
+      );
+      expect(loaded2.single.status, ProcurementStatus.disetujui);
+      expect(repo2.isPendingOwnerApproval(loaded2.single), isFalse);
     },
   );
 }

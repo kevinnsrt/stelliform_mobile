@@ -11,14 +11,20 @@ import 'package:stelliform_mobile/features/auth/presentation/screens/login_scree
 import 'package:stelliform_mobile/features/auth/presentation/screens/splash_screen.dart';
 import 'package:stelliform_mobile/features/cashier/data/cashier_models.dart';
 import 'package:stelliform_mobile/features/cashier/presentation/screens/pos_checkout_screen.dart';
+import 'package:stelliform_mobile/features/cashier/presentation/screens/receipt_list_screen.dart';
 import 'package:stelliform_mobile/features/cashier/presentation/screens/receipt_screen.dart';
 import 'package:stelliform_mobile/features/finance/presentation/screens/expense_form_screen.dart';
+import 'package:stelliform_mobile/features/finance/presentation/screens/finance_procurement_screen.dart';
 import 'package:stelliform_mobile/features/finance/presentation/screens/payroll_screen.dart';
 import 'package:stelliform_mobile/features/finance/presentation/screens/pnl_report_screen.dart';
+import 'package:stelliform_mobile/features/owner/presentation/screens/customer_management_screen.dart';
 import 'package:stelliform_mobile/features/owner/presentation/screens/owner_dashboard_screen.dart';
+import 'package:stelliform_mobile/features/owner/presentation/screens/owner_procurement_screen.dart';
+import 'package:stelliform_mobile/features/owner/presentation/screens/supplier_management_screen.dart';
 import 'package:stelliform_mobile/features/owner/presentation/screens/user_management_screen.dart';
 import 'package:stelliform_mobile/features/scm/presentation/screens/delivery_dispatch_screen.dart';
 import 'package:stelliform_mobile/features/scm/presentation/screens/driver_pod_screen.dart';
+import 'package:stelliform_mobile/features/scm/presentation/screens/procurement_screen.dart';
 import 'package:stelliform_mobile/features/scm/presentation/screens/stock_opname_screen.dart';
 
 /// Canonical route paths across Dobrak Mandiri ERP.
@@ -31,20 +37,26 @@ abstract final class AppRoutes {
   // Cashier module
   static const String posCheckout = '/cashier/pos';
   static const String receipt = '/cashier/receipt';
+  static const String receiptHistory = '/cashier/history';
 
   // SCM & Logistics module
   static const String stockOpname = '/scm/stock-opname';
   static const String deliveryDispatch = '/scm/delivery-dispatch';
   static const String driverPod = '/scm/driver-pod';
+  static const String procurement = '/scm/procurement';
 
   // Finance module
   static const String expenseForm = '/finance/expense-form';
   static const String payroll = '/finance/payroll';
   static const String pnlReport = '/finance/pnl-report';
+  static const String financeProcurement = '/finance/procurement';
 
   // Owner executive module
   static const String ownerDashboard = '/owner/dashboard';
   static const String userManagement = '/owner/users';
+  static const String supplierManagement = '/owner/suppliers';
+  static const String customerManagement = '/owner/customers';
+  static const String ownerProcurement = '/owner/procurement';
 }
 
 /// Metadata entry describing an authorized navigation destination for drawer menus.
@@ -86,16 +98,34 @@ abstract final class RbacGuard {
       icon: Icons.manage_accounts_rounded,
     ),
     ErpRouteDestination(
+      path: AppRoutes.ownerProcurement,
+      title: 'Approval Pengadaan (PO)',
+      groupLabel: 'Owner',
+      icon: Icons.fact_check_rounded,
+    ),
+    ErpRouteDestination(
+      path: AppRoutes.supplierManagement,
+      title: 'Master Data Supplier',
+      groupLabel: 'Owner',
+      icon: Icons.factory_rounded,
+    ),
+    ErpRouteDestination(
+      path: AppRoutes.customerManagement,
+      title: 'Master Data Pelanggan',
+      groupLabel: 'Owner',
+      icon: Icons.groups_rounded,
+    ),
+    ErpRouteDestination(
       path: AppRoutes.posCheckout,
       title: 'Kasir POS Checkout',
       groupLabel: 'Kasir',
       icon: Icons.point_of_sale_rounded,
     ),
     ErpRouteDestination(
-      path: AppRoutes.receipt,
-      title: 'Struk Transaksi',
+      path: AppRoutes.receiptHistory,
+      title: 'Riwayat Transaksi',
       groupLabel: 'Kasir',
-      icon: Icons.receipt_long_rounded,
+      icon: Icons.history_rounded,
     ),
     ErpRouteDestination(
       path: AppRoutes.stockOpname,
@@ -116,10 +146,22 @@ abstract final class RbacGuard {
       icon: Icons.local_shipping_rounded,
     ),
     ErpRouteDestination(
+      path: AppRoutes.procurement,
+      title: 'Pengadaan Barang (PO)',
+      groupLabel: 'SCM & Logistik',
+      icon: Icons.add_shopping_cart_rounded,
+    ),
+    ErpRouteDestination(
       path: AppRoutes.pnlReport,
       title: 'Laporan Laba Rugi',
       groupLabel: 'Finance',
       icon: Icons.assessment_rounded,
+    ),
+    ErpRouteDestination(
+      path: AppRoutes.financeProcurement,
+      title: 'Verifikasi Pengadaan',
+      groupLabel: 'Finance',
+      icon: Icons.rule_folder_rounded,
     ),
     ErpRouteDestination(
       path: AppRoutes.expenseForm,
@@ -137,29 +179,41 @@ abstract final class RbacGuard {
 
   /// Explicit route permissions enforced dynamically per [UserRole].
   static const Map<UserRole, Set<String>> rolePermissions = {
-    UserRole.kasir: {AppRoutes.posCheckout, AppRoutes.receipt},
+    UserRole.kasir: {
+      AppRoutes.posCheckout,
+      AppRoutes.receipt,
+      AppRoutes.receiptHistory,
+    },
     UserRole.staffGudang: {
       AppRoutes.stockOpname,
       AppRoutes.deliveryDispatch,
       AppRoutes.driverPod,
+      AppRoutes.procurement,
     },
     UserRole.kurir: {AppRoutes.driverPod},
     UserRole.finance: {
       AppRoutes.expenseForm,
       AppRoutes.payroll,
       AppRoutes.pnlReport,
+      AppRoutes.financeProcurement,
     },
     UserRole.owner: {
       AppRoutes.ownerDashboard,
       AppRoutes.userManagement,
+      AppRoutes.supplierManagement,
+      AppRoutes.customerManagement,
+      AppRoutes.ownerProcurement,
       AppRoutes.posCheckout,
       AppRoutes.receipt,
+      AppRoutes.receiptHistory,
       AppRoutes.stockOpname,
       AppRoutes.deliveryDispatch,
       AppRoutes.driverPod,
+      AppRoutes.procurement,
       AppRoutes.expenseForm,
       AppRoutes.payroll,
       AppRoutes.pnlReport,
+      AppRoutes.financeProcurement,
     },
   };
 
@@ -279,6 +333,11 @@ abstract final class AppRouter {
           },
         ),
         GoRoute(
+          path: AppRoutes.receiptHistory,
+          name: 'receipt_history',
+          builder: (context, state) => const ReceiptListScreen(),
+        ),
+        GoRoute(
           path: AppRoutes.stockOpname,
           name: 'stock_opname',
           builder: (context, state) => const StockOpnameScreen(),
@@ -292,6 +351,11 @@ abstract final class AppRouter {
           path: AppRoutes.driverPod,
           name: 'driver_pod',
           builder: (context, state) => const DriverPodScreen(),
+        ),
+        GoRoute(
+          path: AppRoutes.procurement,
+          name: 'procurement',
+          builder: (context, state) => const ProcurementScreen(),
         ),
         GoRoute(
           path: AppRoutes.expenseForm,
@@ -309,6 +373,11 @@ abstract final class AppRouter {
           builder: (context, state) => const PnlReportScreen(),
         ),
         GoRoute(
+          path: AppRoutes.financeProcurement,
+          name: 'finance_procurement',
+          builder: (context, state) => const FinanceProcurementScreen(),
+        ),
+        GoRoute(
           path: AppRoutes.ownerDashboard,
           name: 'owner_dashboard',
           builder: (context, state) => const OwnerDashboardScreen(),
@@ -317,6 +386,21 @@ abstract final class AppRouter {
           path: AppRoutes.userManagement,
           name: 'user_management',
           builder: (context, state) => const UserManagementScreen(),
+        ),
+        GoRoute(
+          path: AppRoutes.supplierManagement,
+          name: 'supplier_management',
+          builder: (context, state) => const SupplierManagementScreen(),
+        ),
+        GoRoute(
+          path: AppRoutes.customerManagement,
+          name: 'customer_management',
+          builder: (context, state) => const CustomerManagementScreen(),
+        ),
+        GoRoute(
+          path: AppRoutes.ownerProcurement,
+          name: 'owner_procurement',
+          builder: (context, state) => const OwnerProcurementScreen(),
         ),
       ],
       errorBuilder: (context, state) =>

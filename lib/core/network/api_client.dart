@@ -223,11 +223,17 @@ class ApiClient {
     return body;
   }
 
-  /// Extracts a list from either `{ "data": [...] }` or a bare JSON list.
+  /// Extracts a list from `{ "data": [...] }`, `{ "data": { "data": [...] } }`, or a bare JSON list.
   static List<Map<String, dynamic>> unwrapList(dynamic body) {
     final raw = unwrapData(body);
     if (raw is List) {
       return raw.whereType<Map<String, dynamic>>().toList(growable: false);
+    }
+    if (raw is Map<String, dynamic>) {
+      final nested = raw['data'] ?? raw['items'];
+      if (nested is List) {
+        return nested.whereType<Map<String, dynamic>>().toList(growable: false);
+      }
     }
     return const [];
   }
@@ -282,10 +288,17 @@ class ApiClient {
       }
     }
 
+    final isLoginAttempt = error.requestOptions.path.endsWith(
+      ApiEndpoints.login,
+    );
+
     final fallbackMessage = switch (statusCode) {
       400 =>
         'Permintaan tidak valid (400 Bad Request). Periksa parameter Anda.',
-      401 => 'Sesi login berakhir atau token tidak sah (401 Unauthorized).',
+      401 =>
+        isLoginAttempt
+            ? 'Email atau kata sandi tidak sesuai.'
+            : 'Sesi login berakhir atau token tidak sah (401 Unauthorized).',
       403 => 'Akun atau peran Anda tidak memiliki izin akses (403 Forbidden).',
       404 => 'Data atau endpoint tidak ditemukan (404 Not Found).',
       409 => 'Data sedang digunakan oleh transaksi lain (409 Conflict).',

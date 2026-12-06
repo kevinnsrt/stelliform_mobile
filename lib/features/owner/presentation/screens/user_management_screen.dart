@@ -34,10 +34,20 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
     final nameController = TextEditingController();
     final emailController = TextEditingController();
     final phoneController = TextEditingController();
+    final passwordController = TextEditingController();
     final branchController = TextEditingController(
       text: 'TB. Dobrak Mandiri Pusat',
     );
     var selectedRole = UserRole.kasir;
+    var obscurePassword = true;
+
+    const orderedRoles = [
+      UserRole.owner,
+      UserRole.finance,
+      UserRole.staffGudang,
+      UserRole.kasir,
+      UserRole.kurir,
+    ];
 
     final created = await showDialog<bool>(
       context: context,
@@ -49,12 +59,14 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 CustomTextField(
+                  key: const ValueKey('user_form_name'),
                   controller: nameController,
                   label: 'Nama Lengkap',
                   hintText: 'Contoh: Andi Saputra',
                 ),
                 const SizedBox(height: 10),
                 CustomTextField(
+                  key: const ValueKey('user_form_email'),
                   controller: emailController,
                   label: 'Email Login',
                   hintText: 'andi@dobrakmandiri.id',
@@ -62,10 +74,30 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                 ),
                 const SizedBox(height: 10),
                 CustomTextField(
+                  key: const ValueKey('user_form_phone'),
                   controller: phoneController,
                   label: 'No. HP / WhatsApp',
                   hintText: '0812-xxxx-xxxx',
                   keyboardType: TextInputType.phone,
+                ),
+                const SizedBox(height: 10),
+                CustomTextField(
+                  key: const ValueKey('user_form_password'),
+                  controller: passwordController,
+                  label: 'Password Akun',
+                  hintText: 'Minimal 6 karakter',
+                  obscureText: obscurePassword,
+                  suffixIcon: IconButton(
+                    icon: Icon(
+                      obscurePassword
+                          ? Icons.visibility_off_outlined
+                          : Icons.visibility_outlined,
+                      size: 18,
+                    ),
+                    onPressed: () {
+                      setModalState(() => obscurePassword = !obscurePassword);
+                    },
+                  ),
                 ),
                 const SizedBox(height: 10),
                 CustomTextField(
@@ -74,13 +106,19 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                 ),
                 const SizedBox(height: 10),
                 DropdownButtonFormField<UserRole>(
+                  key: const ValueKey('user_form_role'),
                   initialValue: selectedRole,
+                  isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Role RBAC'),
-                  items: UserRole.values
+                  items: orderedRoles
                       .map(
                         (role) => DropdownMenuItem(
                           value: role,
-                          child: Text(role.label),
+                          child: Text(
+                            '${role.registrationCode} (${role.label})',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
                       )
                       .toList(),
@@ -99,6 +137,7 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
               child: const Text('Batal'),
             ),
             ElevatedButton(
+              key: const ValueKey('user_form_submit'),
               onPressed: () => Navigator.of(dialogContext).pop(true),
               child: const Text('Buat Akun'),
             ),
@@ -110,12 +149,16 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
     if (created != true || !mounted) return;
 
     final owner = context.read<OwnerController>();
+    final suppliedPassword = passwordController.text.trim();
     final ok = await owner.addUser(
       name: nameController.text,
       email: emailController.text,
       role: selectedRole,
       branchName: branchController.text,
       phone: phoneController.text,
+      initialPassword: suppliedPassword.isEmpty
+          ? 'password123'
+          : suppliedPassword,
     );
     if (!mounted) return;
 
@@ -131,7 +174,7 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          'Akun ${nameController.text} (${selectedRole.label}) aktif dengan password default password123.',
+          'Akun ${nameController.text} (${selectedRole.registrationCode}) berhasil didaftarkan.',
         ),
       ),
     );

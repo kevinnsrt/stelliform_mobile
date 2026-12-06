@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:stelliform_mobile/core/network/api_client.dart';
 import 'package:stelliform_mobile/features/cashier/data/cashier_models.dart';
 import 'package:stelliform_mobile/features/cashier/data/cashier_repository.dart';
+import 'package:stelliform_mobile/features/cashier/data/models/transaction_model.dart';
 
 /// POS state controller managing catalog loading/filtering, multi-unit cart items,
 /// fulfillment mode, payment selection, and checkout execution.
@@ -32,6 +33,10 @@ class CashierController extends ChangeNotifier {
 
   bool _isCatalogLoading = false;
   bool _isSubmitting = false;
+  bool _isHistoryLoading = false;
+  bool _isDetailLoading = false;
+  String _historySearchQuery = '';
+  List<TransactionModel> _transactionHistory = const [];
   String? _errorMessage;
   ApiException? _lastException;
   TransactionReceipt? _latestReceipt;
@@ -84,6 +89,15 @@ class CashierController extends ChangeNotifier {
 
   /// Whether checkout submission is running.
   bool get isSubmitting => _isSubmitting;
+
+  /// Whether transaction history fetch is currently running.
+  bool get isHistoryLoading => _isHistoryLoading;
+
+  /// Whether itemized receipt detail fetch is currently running.
+  bool get isDetailLoading => _isDetailLoading;
+
+  /// Active search filter for POS receipt history (`nomor_struk`).
+  String get historySearchQuery => _historySearchQuery;
 
   /// Most recent validation or submission error message.
   String? get errorMessage => _errorMessage;
@@ -142,6 +156,94 @@ class CashierController extends ChangeNotifier {
 
   /// All stored transaction receipts.
   List<TransactionReceipt> get receiptHistory => _repository.getReceipts();
+
+  /// Complete POS transaction history ordered newest-first.
+  List<TransactionModel> get transactionHistory {
+    if (_transactionHistory.isNotEmpty) {
+      return List.unmodifiable(_transactionHistory);
+    }
+    return _repository.getTransactionHistoryModels();
+  }
+
+  /// Transaction history filtered locally by [historySearchQuery] (`nomor_struk` / customer / cashier).
+  List<TransactionModel> get filteredTransactionHistory {
+    final source = transactionHistory;
+    final query = _historySearchQuery.trim().toLowerCase();
+    if (query.isEmpty) return source;
+    return source
+        .where(
+          (tx) =>
+              tx.nomorStruk.toLowerCase().contains(query) ||
+              tx.namaPelanggan.toLowerCase().contains(query) ||
+              tx.namaKasir.toLowerCase().contains(query),
+        )
+        .toList(growable: false);
+  }
+
+  /// Updates the receipt history search filter (`nomor_struk`).
+  void setHistorySearchQuery(String query) {
+    _historySearchQuery = query;
+    notifyListeners();
+  }
+
+  /// Fetches POS transaction history from the backend (or local store when offline).
+  Future<List<TransactionModel>> fetchTransactionHistory({
+    int perPage = 30,
+  }) async {
+    _isHistoryLoading = true;
+    _errorMessage = null;
+    _lastException = null;
+    notifyListeners();
+
+    try {
+      final fetched = await _repository.fetchTransactionHistory(
+        perPage: perPage,
+      );
+      _transactionHistory = fetched;
+      return fetched;
+    } on ApiException catch (error) {
+      _lastException = error;
+      _errorMessage = error.detailedMessage;
+      return transactionHistory;
+    } catch (_) {
+      _errorMessage = 'Gagal memuat riwayat transaksi dari server.';
+      return transactionHistory;
+    } finally {
+      _isHistoryLoading = false;
+      notifyListeners();
+    }
+  }
+
+  /// Fetches full itemized details for transaction [id] when items were omitted from list payload.
+  Future<TransactionModel?> fetchTransactionDetail(String id) async {
+    _isDetailLoading = true;
+    notifyListeners();
+
+    try {
+      final detailed = await _repository.fetchTransactionDetail(id);
+      final currentList = List<TransactionModel>.from(transactionHistory);
+      final idx = currentList.indexWhere(
+        (tx) =>
+            tx.idTransaksi == detailed.idTransaksi ||
+            tx.nomorStruk == detailed.nomorStruk,
+      );
+      if (idx != -1) {
+        currentList[idx] = detailed;
+        _transactionHistory = currentList;
+      }
+      return detailed;
+    } on ApiException catch (error) {
+      _lastException = error;
+      _errorMessage = error.detailedMessage;
+      return null;
+    } catch (_) {
+      _errorMessage = 'Gagal memuat detail item struk.';
+      return null;
+    } finally {
+      _isDetailLoading = false;
+      notifyListeners();
+    }
+  }
 
   /// Loads live catalog products & categories from the backend REST API.
   Future<void> loadCatalog() async {
@@ -464,6 +566,7 @@ class CashierController extends ChangeNotifier {
           : saved;
 
       _latestReceipt = finalReceipt;
+      _transactionHistory = _repository.getTransactionHistoryModels();
 
       _cart.clear();
       _cashTendered = 0;

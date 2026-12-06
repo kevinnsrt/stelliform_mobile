@@ -235,18 +235,38 @@ class AuthRepository {
         ApiEndpoints.login,
         data: {
           'email': email.trim(),
+          'username': email.trim(),
+          'login': email.trim(),
           'password': password,
           'device_name': 'dobrak_mandiri_mobile',
         },
       );
 
-      final rawData = ApiClient.unwrapData(response.data);
-      final data = rawData is Map<String, dynamic>
+      final responseMap = response.data is Map<String, dynamic>
+          ? response.data as Map<String, dynamic>
+          : <String, dynamic>{};
+
+      final rawData = ApiClient.unwrapData(responseMap);
+      final dataMap = rawData is Map<String, dynamic>
           ? rawData
           : <String, dynamic>{};
 
-      final token =
-          (data['token'] as String?) ?? (data['access_token'] as String?) ?? '';
+      // Extract token from any location in Laravel response envelope
+      String token =
+          (responseMap['token'] as String?) ??
+          (responseMap['access_token'] as String?) ??
+          (dataMap['token'] as String?) ??
+          (dataMap['access_token'] as String?) ??
+          '';
+
+      if (token.isEmpty && responseMap['authorisation'] is Map) {
+        final authMap = responseMap['authorisation'] as Map;
+        token =
+            (authMap['token'] as String?) ??
+            (authMap['access_token'] as String?) ??
+            '';
+      }
+
       if (token.isEmpty) {
         throw const ApiException(
           'Server tidak mengembalikan token autentikasi.',
@@ -254,12 +274,29 @@ class AuthRepository {
         );
       }
 
-      final userJson =
-          data['user'] as Map<String, dynamic>? ?? <String, dynamic>{};
+      // Extract User JSON map from any location in Laravel response envelope
+      Map<String, dynamic> userJson = {};
+      if (responseMap['user'] is Map<String, dynamic>) {
+        userJson = responseMap['user'] as Map<String, dynamic>;
+      } else if (dataMap['user'] is Map<String, dynamic>) {
+        userJson = dataMap['user'] as Map<String, dynamic>;
+      } else if (responseMap['data'] is Map<String, dynamic> &&
+          !responseMap['data'].containsKey('token') &&
+          !responseMap['data'].containsKey('access_token')) {
+        userJson = responseMap['data'] as Map<String, dynamic>;
+      } else if (dataMap.containsKey('id') ||
+          dataMap.containsKey('email') ||
+          dataMap.containsKey('nama')) {
+        userJson = dataMap;
+      }
+
       final session = AuthSession(
         user: AuthUser.fromJson(userJson),
         accessToken: token,
-        tokenType: data['token_type'] as String? ?? 'Bearer',
+        tokenType:
+            (responseMap['token_type'] as String?) ??
+            (dataMap['token_type'] as String?) ??
+            'Bearer',
         expiresAt: DateTime.now().add(const Duration(days: 7)),
       );
       await _persistSession(session);

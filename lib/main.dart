@@ -18,7 +18,9 @@ import 'package:stelliform_mobile/features/finance/controllers/finance_controlle
 import 'package:stelliform_mobile/features/finance/data/finance_repository.dart';
 import 'package:stelliform_mobile/features/owner/controllers/owner_controller.dart';
 import 'package:stelliform_mobile/features/owner/data/owner_repository.dart';
+import 'package:stelliform_mobile/features/scm/controllers/procurement_controller.dart';
 import 'package:stelliform_mobile/features/scm/controllers/scm_controller.dart';
+import 'package:stelliform_mobile/features/scm/data/procurement_repository.dart';
 import 'package:stelliform_mobile/features/scm/data/scm_repository.dart';
 
 /// Application entry point for Dobrak Mandiri Mobile ERP.
@@ -63,12 +65,14 @@ class _DobrakMandiriAppState extends State<DobrakMandiriApp> {
   late final AuthRepository _authRepository;
   late final CashierRepository _cashierRepository;
   late final ScmRepository _scmRepository;
+  late final ProcurementRepository _procurementRepository;
   late final FinanceRepository _financeRepository;
   late final OwnerRepository _ownerRepository;
 
   late final AuthController _authController;
   late final CashierController _cashierController;
   late final ScmController _scmController;
+  late final ProcurementController _procurementController;
   late final FinanceController _financeController;
   late final OwnerController _ownerController;
   late final GoRouter _router;
@@ -110,6 +114,12 @@ class _DobrakMandiriAppState extends State<DobrakMandiriApp> {
       apiClient: _apiClient,
       enableRemoteSync: widget.enableRemoteSync,
     );
+    _procurementRepository = ProcurementRepository(
+      cashierRepository: _cashierRepository,
+      apiClient: _apiClient,
+      prefs: widget.sharedPreferences,
+      enableRemoteSync: widget.enableRemoteSync,
+    );
     _financeRepository = FinanceRepository(
       cashierRepository: _cashierRepository,
       apiClient: _apiClient,
@@ -127,6 +137,9 @@ class _DobrakMandiriAppState extends State<DobrakMandiriApp> {
     _authController = AuthController(repository: _authRepository);
     _cashierController = CashierController(repository: _cashierRepository);
     _scmController = ScmController(repository: _scmRepository);
+    _procurementController = ProcurementController(
+      repository: _procurementRepository,
+    );
     _financeController = FinanceController(repository: _financeRepository);
     _ownerController = OwnerController(repository: _ownerRepository);
 
@@ -178,6 +191,7 @@ class _DobrakMandiriAppState extends State<DobrakMandiriApp> {
     _router.dispose();
     _ownerController.dispose();
     _financeController.dispose();
+    _procurementController.dispose();
     _scmController.dispose();
     _cashierController.dispose();
     _authController.dispose();
@@ -200,6 +214,9 @@ class _DobrakMandiriAppState extends State<DobrakMandiriApp> {
           value: _cashierController,
         ),
         ChangeNotifierProvider<ScmController>.value(value: _scmController),
+        ChangeNotifierProvider<ProcurementController>.value(
+          value: _procurementController,
+        ),
         ChangeNotifierProvider<FinanceController>.value(
           value: _financeController,
         ),

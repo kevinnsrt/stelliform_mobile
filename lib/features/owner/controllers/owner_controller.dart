@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:stelliform_mobile/core/network/api_client.dart';
 import 'package:stelliform_mobile/features/auth/data/auth_models.dart';
+import 'package:stelliform_mobile/features/cashier/data/cashier_models.dart';
 import 'package:stelliform_mobile/features/owner/data/owner_models.dart';
 import 'package:stelliform_mobile/features/owner/data/owner_repository.dart';
 
@@ -15,6 +16,8 @@ class OwnerController extends ChangeNotifier {
   AnalyticsPeriod _selectedPeriod = AnalyticsPeriod.thisMonth;
   bool _isRefreshing = false;
   bool _isUsersLoading = false;
+  bool _isCustomersLoading = false;
+  String _customerSearch = '';
   String? _errorMessage;
   ApiException? _lastException;
 
@@ -39,6 +42,33 @@ class OwnerController extends ChangeNotifier {
 
   /// Registered employee accounts for User Management.
   List<AuthUser> get staffUsers => _repository.getStaffUsers();
+
+  /// Whether customer directory is currently loading.
+  bool get isCustomersLoading => _isCustomersLoading;
+
+  /// Active search query for customer management.
+  String get customerSearch => _customerSearch;
+
+  /// Master customers filtered by [customerSearch].
+  List<CustomerOption> get filteredCustomers {
+    final all = _repository.getCustomers();
+    final q = _customerSearch.trim().toLowerCase();
+    if (q.isEmpty) return all;
+    return all
+        .where(
+          (c) =>
+              c.name.toLowerCase().contains(q) ||
+              (c.phone ?? '').toLowerCase().contains(q) ||
+              (c.address ?? '').toLowerCase().contains(q),
+        )
+        .toList(growable: false);
+  }
+
+  /// Updates search query for Customer Management.
+  void setCustomerSearch(String query) {
+    _customerSearch = query;
+    notifyListeners();
+  }
 
   /// Changes the analytics reporting period and triggers remote sync if enabled.
   void setPeriod(AnalyticsPeriod period) {
@@ -108,6 +138,11 @@ class OwnerController extends ChangeNotifier {
       notifyListeners();
       return false;
     }
+    if (initialPassword.trim().length < 6) {
+      _errorMessage = 'Password minimal 6 karakter.';
+      notifyListeners();
+      return false;
+    }
 
     _isUsersLoading = true;
     _errorMessage = null;
@@ -171,4 +206,89 @@ class OwnerController extends ChangeNotifier {
       return false;
     }
   }
+
+  /// Loads master customer directory from `/api/v1/kasir/pelanggan`.
+  Future<void> loadCustomers() async {
+    if (!_repository.enableRemoteSync) return;
+    _isCustomersLoading = true;
+    _errorMessage = null;
+    _lastException = null;
+    notifyListeners();
+
+    try {
+      await _repository.fetchCustomers();
+    } on ApiException catch (error) {
+      _lastException = error;
+      _errorMessage = error.detailedMessage;
+    } catch (_) {
+      _errorMessage = 'Gagal memuat data pelanggan.';
+    } finally {
+      _isCustomersLoading = false;
+      notifyListeners();
+    }
+  }
+
+  /// Creates a new master customer record.
+  Future<bool> addCustomer({
+    required String name,
+    String phone = '',
+    String address = '',
+    String notes = '',
+  }) async {
+    if (name.trim().isEmpty) {
+      _errorMessage = 'Nama pelanggan wajib diisi.';
+      notifyListeners();
+      return false;
+    }
+
+    _isCustomersLoading = true;
+    _errorMessage = null;
+    _lastException = null;
+    notifyListeners();
+
+    try {
+      await _repository.createCustomer(
+        CustomerOption(
+          id: 0,
+          name: name.trim(),
+          phone: phone.trim(),
+          address: address.trim(),
+          notes: notes.trim(),
+          isActive: true,
+        ),
+      );
+      return true;
+    } on ApiException catch (error) {
+      _lastException = error;
+      _errorMessage = error.detailedMessage;
+      return false;
+    } finally {
+      _isCustomersLoading = false;
+      notifyListeners();
+    }
+  }
+
+  /// Updates an existing master customer record.
+  Future<bool> updateCustomer(CustomerOption customer) async {
+    _isCustomersLoading = true;
+    _errorMessage = null;
+    _lastException = null;
+    notifyListeners();
+
+    try {
+      await _repository.updateCustomer(customer);
+      return true;
+    } on ApiException catch (error) {
+      _lastException = error;
+      _errorMessage = error.detailedMessage;
+      return false;
+    } finally {
+      _isCustomersLoading = false;
+      notifyListeners();
+    }
+  }
+
+  /// Toggles active flag on a master customer.
+  Future<bool> toggleCustomerActive(CustomerOption customer) =>
+      updateCustomer(customer.copyWith(isActive: !customer.isActive));
 }
