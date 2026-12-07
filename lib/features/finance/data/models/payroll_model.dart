@@ -1,0 +1,322 @@
+import 'package:flutter/material.dart';
+import 'package:stelliform_mobile/app/config/app_colors.dart';
+
+/// Payroll slip workflow states synchronized with Laravel backend.
+enum PayrollStatus {
+  draft,
+  verifikasiFinance,
+  dibayar;
+
+  /// Canonical backend string (`DRAFT`, `VERIFIKASI_FINANCE`, `DIBAYAR`).
+  String get backendCode => switch (this) {
+    PayrollStatus.draft => 'DRAFT',
+    PayrollStatus.verifikasiFinance => 'VERIFIKASI_FINANCE',
+    PayrollStatus.dibayar => 'DIBAYAR',
+  };
+
+  /// Badge text shown on cards and detail sheets.
+  String get label => backendCode;
+
+  /// Semantic status color: Amber for DRAFT, Blue for VERIFIKASI_FINANCE, Emerald for DIBAYAR.
+  Color colorFor(AppPalette palette) => switch (this) {
+    PayrollStatus.draft => palette.warning,
+    PayrollStatus.verifikasiFinance => palette.info,
+    PayrollStatus.dibayar => palette.primary,
+  };
+
+  /// Soft translucent background paired with [colorFor].
+  Color softColorFor(AppPalette palette) => switch (this) {
+    PayrollStatus.draft => palette.warningSoft,
+    PayrollStatus.verifikasiFinance => palette.infoSoft,
+    PayrollStatus.dibayar => palette.primarySoft,
+  };
+
+  /// Parses a backend `status` string safely into [PayrollStatus].
+  static PayrollStatus fromBackend(String? raw) {
+    final normalized = (raw ?? '')
+        .trim()
+        .toUpperCase()
+        .replaceAll('-', '_')
+        .replaceAll(' ', '_');
+    return switch (normalized) {
+      'VERIFIKASI_FINANCE' ||
+      'TERVERIFIKASI' ||
+      'VERIFIED' => PayrollStatus.verifikasiFinance,
+      'DIBAYAR' || 'PAID' || 'LUNAS' || 'SELESAI' => PayrollStatus.dibayar,
+      _ => PayrollStatus.draft,
+    };
+  }
+}
+
+/// Line detail of delivery commission / bonus returned on `GET /finance/payroll/{id}`.
+class PayrollIncentiveItem {
+  /// Creates a [PayrollIncentiveItem].
+  const PayrollIncentiveItem({
+    required this.title,
+    required this.amount,
+    this.subtitle,
+  });
+
+  /// Delivery / commission reference title (`nomor_struk`, `keterangan`, etc.).
+  final String title;
+
+  /// Optional supporting subtitle (date, destination, or delivery qty).
+  final String? subtitle;
+
+  /// Commission amount in IDR.
+  final double amount;
+
+  /// Parses an incentive breakdown line safely from JSON.
+  factory PayrollIncentiveItem.fromJson(Map<String, dynamic> json) {
+    final title =
+        (json['keterangan'] ??
+                json['deskripsi'] ??
+                json['nomor_struk'] ??
+                json['judul'] ??
+                'Insentif Pengantaran #${json['id_transaksi'] ?? json['id'] ?? ''}')
+            .toString()
+            .trim();
+    final dateText = (json['tanggal'] ?? json['tanggal_pengantaran'] ?? '')
+        .toString()
+        .trim();
+    final customer = (json['pelanggan'] ?? json['nama_pelanggan'] ?? '')
+        .toString()
+        .trim();
+    final subtitleParts = [
+      if (dateText.isNotEmpty) dateText,
+      if (customer.isNotEmpty) customer,
+    ];
+
+    return PayrollIncentiveItem(
+      title: title.isEmpty ? 'Komisi Pengantaran' : title,
+      subtitle: subtitleParts.isEmpty ? null : subtitleParts.join(' • '),
+      amount: _parseDouble(
+        json['nominal'] ??
+            json['jumlah_insentif'] ??
+            json['insentif'] ??
+            json['komisi'] ??
+            json['jumlah'] ??
+            json['amount'],
+      ),
+    );
+  }
+}
+
+/// Employee & driver payroll slip model mapped to Laravel `/finance/payroll` & `/user/payroll/history`.
+class PayrollModel {
+  /// Creates a [PayrollModel].
+  const PayrollModel({
+    required this.id,
+    required this.nomorSlip,
+    required this.userId,
+    required this.namaKaryawan,
+    required this.roleKaryawan,
+    required this.periodeBulan,
+    required this.periodeTahun,
+    required this.gajiPokok,
+    required this.totalInsentif,
+    required this.totalPotongan,
+    required this.gajiBersih,
+    required this.status,
+    this.tanggalDibayar,
+    this.catatan,
+    this.incentiveDetails = const [],
+  });
+
+  /// Database primary key `id`.
+  final int id;
+
+  /// Formatted payslip document number (`PAY-YYYYMM-XXXX`).
+  final String nomorSlip;
+
+  /// Target employee `user_id`.
+  final int userId;
+
+  /// Employee name (`nama_karyawan` / `user.name`).
+  final String namaKaryawan;
+
+  /// Employee role caption (`role_karyawan` / `user.role`).
+  final String roleKaryawan;
+
+  /// Billing month (`1..12`).
+  final int periodeBulan;
+
+  /// Billing year (e.g. `2026`).
+  final int periodeTahun;
+
+  /// Monthly base salary in IDR (`gaji_pokok`).
+  final double gajiPokok;
+
+  /// Total delivery incentives/bonuses in IDR (`total_insentif`).
+  final double totalInsentif;
+
+  /// Total kasbon/late deductions in IDR (`total_potongan`).
+  final double totalPotongan;
+
+  /// Net take-home pay (`gaji_bersih`).
+  final double gajiBersih;
+
+  /// Workflow status (`DRAFT`, `VERIFIKASI_FINANCE`, `DIBAYAR`).
+  final PayrollStatus status;
+
+  /// Timestamp when Finance disbursed salary (`tanggal_dibayar`).
+  final DateTime? tanggalDibayar;
+
+  /// Optional notes (`catatan`).
+  final String? catatan;
+
+  /// Itemized delivery commissions hydrated from `GET /finance/payroll/{id}`.
+  final List<PayrollIncentiveItem> incentiveDetails;
+
+  /// Whether salary payout has completed.
+  bool get isPaid => status == PayrollStatus.dibayar;
+
+  /// Indonesian month + year period title (e.g. `November 2026`).
+  String get periodLabel => '${monthName(periodeBulan)} $periodeTahun';
+
+  /// Indonesian month label for `1..12`.
+  static String monthName(int month) {
+    const names = [
+      'Januari',
+      'Februari',
+      'Maret',
+      'April',
+      'Mei',
+      'Juni',
+      'Juli',
+      'Agustus',
+      'September',
+      'Oktober',
+      'November',
+      'Desember',
+    ];
+    if (month < 1 || month > 12) return 'Bulan $month';
+    return names[month - 1];
+  }
+
+  /// Alias for [PayrollModel.fromJson].
+  factory PayrollModel.fromMap(Map<String, dynamic> map) =>
+      PayrollModel.fromJson(map);
+
+  /// Parses a [PayrollModel] safely from Laravel JSON (handling num & string decimals).
+  factory PayrollModel.fromJson(Map<String, dynamic> json) {
+    final userMap = (json['user'] ?? json['karyawan']) as Map<String, dynamic>?;
+    final id = _parseInt(json['id'] ?? json['id_payroll']);
+    final userId = _parseInt(json['user_id'] ?? userMap?['id']);
+    final month = _parseInt(
+      json['periode_bulan'] ?? json['bulan'],
+      fallback: DateTime.now().month,
+    ).clamp(1, 12);
+    final year = _parseInt(
+      json['periode_tahun'] ?? json['tahun'],
+      fallback: DateTime.now().year,
+    );
+
+    final baseSalary = _parseDouble(json['gaji_pokok']);
+    final incentive = _parseDouble(
+      json['total_insentif'] ?? json['tunjangan'] ?? json['insentif'],
+    );
+    final deductions = _parseDouble(json['total_potongan'] ?? json['potongan']);
+    final netPay =
+        json.containsKey('gaji_bersih') && json['gaji_bersih'] != null
+        ? _parseDouble(json['gaji_bersih'])
+        : (baseSalary + incentive - deductions);
+
+    final rawDetails =
+        (json['rincian_insentif'] ??
+                json['detail_insentif'] ??
+                json['insentif_pengantaran'] ??
+                json['detail'] ??
+                json['items'])
+            as List?;
+    final parsedDetails = rawDetails == null
+        ? const <PayrollIncentiveItem>[]
+        : rawDetails
+              .whereType<Map<String, dynamic>>()
+              .map(PayrollIncentiveItem.fromJson)
+              .toList(growable: false);
+
+    final rawSlip = (json['nomor_slip'] ?? '').toString().trim();
+    final fallbackSlip =
+        'PAY-$year${month.toString().padLeft(2, '0')}-${id.toString().padLeft(4, '0')}';
+
+    return PayrollModel(
+      id: id,
+      nomorSlip: rawSlip.isEmpty ? fallbackSlip : rawSlip,
+      userId: userId,
+      namaKaryawan:
+          _firstNonEmpty([
+            json['nama_karyawan'],
+            userMap?['name'],
+            userMap?['nama'],
+          ]) ??
+          'Karyawan #$userId',
+      roleKaryawan:
+          _firstNonEmpty([
+            json['role_karyawan'],
+            userMap?['role'],
+            json['jabatan'],
+          ]) ??
+          'Karyawan',
+      periodeBulan: month,
+      periodeTahun: year,
+      gajiPokok: baseSalary,
+      totalInsentif: incentive,
+      totalPotongan: deductions,
+      gajiBersih: netPay,
+      status: PayrollStatus.fromBackend(json['status']?.toString()),
+      tanggalDibayar: DateTime.tryParse(
+        (json['tanggal_dibayar'] ?? '').toString(),
+      ),
+      catatan: _firstNonEmpty([json['catatan']]),
+      incentiveDetails: parsedDetails,
+    );
+  }
+
+  /// Returns a copy with selectively updated status, paid date, or details.
+  PayrollModel copyWith({
+    PayrollStatus? status,
+    DateTime? tanggalDibayar,
+    List<PayrollIncentiveItem>? incentiveDetails,
+  }) {
+    return PayrollModel(
+      id: id,
+      nomorSlip: nomorSlip,
+      userId: userId,
+      namaKaryawan: namaKaryawan,
+      roleKaryawan: roleKaryawan,
+      periodeBulan: periodeBulan,
+      periodeTahun: periodeTahun,
+      gajiPokok: gajiPokok,
+      totalInsentif: totalInsentif,
+      totalPotongan: totalPotongan,
+      gajiBersih: gajiBersih,
+      status: status ?? this.status,
+      tanggalDibayar: tanggalDibayar ?? this.tanggalDibayar,
+      catatan: catatan,
+      incentiveDetails: incentiveDetails ?? this.incentiveDetails,
+    );
+  }
+}
+
+double _parseDouble(dynamic value, {double fallback = 0}) {
+  if (value is num) return value.toDouble();
+  if (value is String) return double.tryParse(value.trim()) ?? fallback;
+  return fallback;
+}
+
+int _parseInt(dynamic value, {int fallback = 0}) {
+  if (value is int) return value;
+  if (value is num) return value.toInt();
+  if (value is String) return int.tryParse(value.trim()) ?? fallback;
+  return fallback;
+}
+
+String? _firstNonEmpty(List<dynamic> candidates) {
+  for (final candidate in candidates) {
+    if (candidate == null) continue;
+    final text = candidate.toString().trim();
+    if (text.isNotEmpty) return text;
+  }
+  return null;
+}

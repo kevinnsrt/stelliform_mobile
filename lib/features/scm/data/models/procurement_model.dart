@@ -163,9 +163,17 @@ enum ProcurementStatus {
         return ProcurementStatus.ditolak;
       case 'SELESAI':
       case 'SELESAI_DITERIMA':
+      case 'SELESAI_PENUH':
       case 'DITERIMA':
+      case 'DITERIMA_PENUH':
+      case 'TERIMA_PENUH':
+      case 'TERPENUHI':
+      case 'SUDAH_DITERIMA':
       case 'CLOSED':
       case 'TUTUP':
+      case 'COMPLETED':
+      case 'DONE':
+      case 'POSTED':
         return ProcurementStatus.selesaiDiterima;
       case 'DIAJUKAN':
       case 'MENUNGGU_FINANCE':
@@ -292,7 +300,10 @@ class ProcurementItemModel {
       satuan: (json['satuan'] ?? produk?['satuan'] ?? 'unit').toString(),
       jumlahDiminta: qty,
       jumlahDiterima: _parseDouble(
-        json['jumlah_diterima'] ?? json['qty_diterima'],
+        json['jumlah_diterima'] ??
+            json['qty_diterima'] ??
+            json['total_diterima'] ??
+            json['sudah_diterima'],
       ),
       perkiraanHarga: unitPrice,
       subtotalOverride: rawSubtotal > 0 ? rawSubtotal : null,
@@ -429,6 +440,14 @@ class ProcurementOrderModel {
   bool get needsItemHydration =>
       items.isEmpty || items.every((item) => item.perkiraanHarga <= 0);
 
+  /// Whether all requested items already meet or exceed their ordered quantities.
+  bool get isFullyReceived =>
+      items.isNotEmpty &&
+      items.every(
+        (item) =>
+            item.jumlahDiminta > 0 && item.jumlahDiterima >= item.jumlahDiminta,
+      );
+
   /// Parses a [ProcurementOrderModel] from backend `pengadaan` + `pengadaan_item` JSON.
   factory ProcurementOrderModel.fromJson(Map<String, dynamic> json) {
     final supplierMap = json['supplier'] as Map<String, dynamic>?;
@@ -445,6 +464,44 @@ class ProcurementOrderModel {
                 json['details'])
             as List? ??
         const [];
+    final rawReceiptSource =
+        json['penerimaan'] ?? json['penerimaans'] ?? json['riwayat_penerimaan'];
+    final receipts = rawReceiptSource is List
+        ? rawReceiptSource.whereType<Map<String, dynamic>>().toList(
+            growable: false,
+          )
+        : rawReceiptSource is Map<String, dynamic>
+        ? [rawReceiptSource]
+        : const <Map<String, dynamic>>[];
+    Map<String, dynamic>? postedReceipt;
+    for (final receipt in receipts) {
+      final rStatus = (receipt['status'] ?? '').toString().trim().toUpperCase();
+      if (rStatus == 'POSTED' ||
+          rStatus == 'SELESAI' ||
+          rStatus == 'DITERIMA' ||
+          receipt['posted_at'] != null) {
+        postedReceipt = receipt;
+      }
+    }
+
+    final parsedItems = rawItems
+        .whereType<Map<String, dynamic>>()
+        .map(ProcurementItemModel.fromJson)
+        .toList(growable: false);
+    var status = ProcurementStatus.fromBackend(
+      (json['status'] ?? json['status_label'])?.toString(),
+    );
+    final allItemsReceived =
+        parsedItems.isNotEmpty &&
+        parsedItems.every(
+          (item) =>
+              item.jumlahDiminta > 0 &&
+              item.jumlahDiterima >= item.jumlahDiminta,
+        );
+    if (status == ProcurementStatus.disetujui &&
+        (allItemsReceived || postedReceipt != null)) {
+      status = ProcurementStatus.selesaiDiterima;
+    }
 
     final parsedHeaderTotal = _parseFirstPositive([
       json['total_estimasi'],
@@ -461,6 +518,11 @@ class ProcurementOrderModel {
                 json['item_count'] ??
                 json['total_item'])
             as num?;
+
+    final receiptUser = postedReceipt?['pengguna'] ?? postedReceipt?['user'];
+    final receiptUserName = receiptUser is Map<String, dynamic>
+        ? (receiptUser['name'] ?? receiptUser['nama'])?.toString()
+        : null;
 
     return ProcurementOrderModel(
       idPengadaan: (json['id_pengadaan'] ?? json['id'] ?? '').toString(),
@@ -483,13 +545,8 @@ class ProcurementOrderModel {
           DateTime.tryParse((json['tanggal_pengajuan'] ?? '').toString()) ??
           DateTime.tryParse((json['created_at'] ?? '').toString()) ??
           DateTime.now(),
-      status: ProcurementStatus.fromBackend(
-        (json['status'] ?? json['status_label'])?.toString(),
-      ),
-      items: rawItems
-          .whereType<Map<String, dynamic>>()
-          .map(ProcurementItemModel.fromJson)
-          .toList(growable: false),
+      status: status,
+      items: parsedItems,
       alasan: (json['alasan'] ?? json['catatan'] ?? '').toString(),
       catatanPenolakan:
           (json['catatan_penolakan'] ??
@@ -507,11 +564,25 @@ class ProcurementOrderModel {
       tanggalApprovalOwner: DateTime.tryParse(
         (json['tanggal_approval_owner'] ?? '').toString(),
       ),
-      diterimaOleh: json['diterima_oleh']?.toString(),
+      diterimaOleh:
+          (json['diterima_oleh'] ??
+                  receiptUserName ??
+                  (postedReceipt != null
+                      ? postedReceipt['id_pengguna']?.toString()
+                      : null))
+              ?.toString(),
       tanggalDiterima: DateTime.tryParse(
-        (json['tanggal_diterima'] ?? '').toString(),
+        (json['tanggal_diterima'] ??
+                postedReceipt?['posted_at'] ??
+                postedReceipt?['tanggal_penerimaan'] ??
+                '')
+            .toString(),
       ),
-      catatanPenerimaan: json['catatan_penerimaan']?.toString(),
+      catatanPenerimaan:
+          (json['catatan_penerimaan'] ??
+                  postedReceipt?['nomor_surat_jalan'] ??
+                  postedReceipt?['catatan'])
+              ?.toString(),
       headerTotalEstimasi: parsedHeaderTotal > 0 ? parsedHeaderTotal : null,
       itemCount: parsedItemCount?.toInt(),
     );

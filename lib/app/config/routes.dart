@@ -13,6 +13,7 @@ import 'package:stelliform_mobile/features/cashier/data/cashier_models.dart';
 import 'package:stelliform_mobile/features/cashier/presentation/screens/pos_checkout_screen.dart';
 import 'package:stelliform_mobile/features/cashier/presentation/screens/receipt_list_screen.dart';
 import 'package:stelliform_mobile/features/cashier/presentation/screens/receipt_screen.dart';
+import 'package:stelliform_mobile/features/driver/presentation/screens/driver_payroll_history_screen.dart';
 import 'package:stelliform_mobile/features/finance/presentation/screens/expense_form_screen.dart';
 import 'package:stelliform_mobile/features/finance/presentation/screens/finance_procurement_screen.dart';
 import 'package:stelliform_mobile/features/finance/presentation/screens/payroll_screen.dart';
@@ -50,6 +51,7 @@ abstract final class AppRoutes {
   static const String payroll = '/finance/payroll';
   static const String pnlReport = '/finance/pnl-report';
   static const String financeProcurement = '/finance/procurement';
+  static const String myPayrollHistory = '/user/payroll-history';
 
   // Owner executive module
   static const String ownerDashboard = '/owner/dashboard';
@@ -175,6 +177,12 @@ abstract final class RbacGuard {
       groupLabel: 'Finance',
       icon: Icons.payments_rounded,
     ),
+    ErpRouteDestination(
+      path: AppRoutes.myPayrollHistory,
+      title: 'Slip Gaji Saya',
+      groupLabel: 'Karyawan',
+      icon: Icons.receipt_rounded,
+    ),
   ];
 
   /// Explicit route permissions enforced dynamically per [UserRole].
@@ -183,19 +191,22 @@ abstract final class RbacGuard {
       AppRoutes.posCheckout,
       AppRoutes.receipt,
       AppRoutes.receiptHistory,
+      AppRoutes.myPayrollHistory,
     },
     UserRole.staffGudang: {
       AppRoutes.stockOpname,
       AppRoutes.deliveryDispatch,
       AppRoutes.driverPod,
       AppRoutes.procurement,
+      AppRoutes.myPayrollHistory,
     },
-    UserRole.kurir: {AppRoutes.driverPod},
+    UserRole.kurir: {AppRoutes.driverPod, AppRoutes.myPayrollHistory},
     UserRole.finance: {
       AppRoutes.expenseForm,
       AppRoutes.payroll,
       AppRoutes.pnlReport,
       AppRoutes.financeProcurement,
+      AppRoutes.myPayrollHistory,
     },
     UserRole.owner: {
       AppRoutes.ownerDashboard,
@@ -214,6 +225,7 @@ abstract final class RbacGuard {
       AppRoutes.payroll,
       AppRoutes.pnlReport,
       AppRoutes.financeProcurement,
+      AppRoutes.myPayrollHistory,
     },
   };
 
@@ -366,6 +378,11 @@ abstract final class AppRouter {
           path: AppRoutes.payroll,
           name: 'payroll',
           builder: (context, state) => const PayrollScreen(),
+        ),
+        GoRoute(
+          path: AppRoutes.myPayrollHistory,
+          name: 'my_payroll_history',
+          builder: (context, state) => const DriverPayrollHistoryScreen(),
         ),
         GoRoute(
           path: AppRoutes.pnlReport,

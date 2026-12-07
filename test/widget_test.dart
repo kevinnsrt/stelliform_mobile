@@ -21,6 +21,8 @@ import 'package:stelliform_mobile/features/cashier/data/models/product_model.dar
     as product_dto;
 import 'package:stelliform_mobile/features/cashier/data/models/transaction_model.dart';
 import 'package:stelliform_mobile/features/finance/data/finance_repository.dart';
+import 'package:stelliform_mobile/features/finance/data/models/payroll_model.dart';
+import 'package:stelliform_mobile/features/finance/data/payroll_repository.dart';
 import 'package:stelliform_mobile/features/owner/data/owner_repository.dart';
 import 'package:stelliform_mobile/features/scm/data/models/procurement_model.dart';
 import 'package:stelliform_mobile/features/scm/data/procurement_repository.dart';
@@ -1338,6 +1340,731 @@ void main() {
       );
       expect(loaded2.single.status, ProcurementStatus.disetujui);
       expect(repo2.isPendingOwnerApproval(loaded2.single), isFalse);
+    },
+  );
+
+  test(
+    'PayrollModel and PayrollRepository integrate all 5 /finance/payroll and /user/payroll/history endpoints',
+    () async {
+      final apiClient = ApiClient(readToken: () => 'jwt-finance-payroll');
+      var slipStatus = 'DRAFT';
+
+      final adapter = _MockDioAdapter((options, body) {
+        if (options.path == ApiEndpoints.users && options.method == 'GET') {
+          return _jsonResponse({'success': true, 'data': []});
+        }
+        if (options.path == ApiEndpoints.financePayroll &&
+            options.method == 'GET') {
+          expect(options.queryParameters['periode_bulan'], 12);
+          expect(options.queryParameters['periode_tahun'], 2026);
+          return _jsonResponse({
+            'success': true,
+            'data': [
+              {
+                'id': 11,
+                'nomor_slip': 'PAY-202612-0011',
+                'user_id': 7,
+                'user': {'name': 'Dedi Kurniawan', 'role': 'DRIVER'},
+                'periode_bulan': 12,
+                'periode_tahun': 2026,
+                'gaji_pokok': '3500000.00',
+                'total_insentif': '650000.00',
+                'total_potongan': '50000.00',
+                'gaji_bersih': '4100000.00',
+                'status': slipStatus,
+              },
+            ],
+          });
+        }
+        if (options.path == ApiEndpoints.financePayrollGenerate &&
+            options.method == 'POST') {
+          expect(body['user_id'], 7);
+          expect(body['periode_bulan'], 12);
+          expect(body['periode_tahun'], 2026);
+          expect(body['gaji_pokok'], 3500000);
+          expect(body['total_potongan'], 50000);
+          return _jsonResponse({
+            'success': true,
+            'data': {
+              'id': 12,
+              'nomor_slip': 'PAY-202612-0012',
+              'user_id': 7,
+              'nama_karyawan': 'Dedi Kurniawan',
+              'role_karyawan': 'DRIVER',
+              'periode_bulan': 12,
+              'periode_tahun': 2026,
+              'gaji_pokok': 3500000,
+              'total_insentif': 250000,
+              'total_potongan': 50000,
+              'gaji_bersih': 3700000,
+              'status': 'VERIFIKASI_FINANCE',
+              'catatan': body['catatan'],
+            },
+          });
+        }
+        if (options.path == ApiEndpoints.financePayrollById(11) &&
+            options.method == 'GET') {
+          return _jsonResponse({
+            'success': true,
+            'data': {
+              'id': 11,
+              'nomor_slip': 'PAY-202612-0011',
+              'user_id': 7,
+              'nama_karyawan': 'Dedi Kurniawan',
+              'role_karyawan': 'DRIVER',
+              'periode_bulan': 12,
+              'periode_tahun': 2026,
+              'gaji_pokok': 3500000,
+              'total_insentif': 650000,
+              'total_potongan': 50000,
+              'gaji_bersih': 4100000,
+              'status': slipStatus,
+              'rincian_insentif': [
+                {'keterangan': 'Delivery INV-20261205-001', 'nominal': 400000},
+                {'keterangan': 'Delivery INV-20261206-003', 'nominal': 250000},
+              ],
+            },
+          });
+        }
+        if (options.path == ApiEndpoints.financePayrollPay(11) &&
+            options.method == 'POST') {
+          slipStatus = 'DIBAYAR';
+          return _jsonResponse({
+            'success': true,
+            'data': {
+              'id': 11,
+              'nomor_slip': 'PAY-202612-0011',
+              'user_id': 7,
+              'nama_karyawan': 'Dedi Kurniawan',
+              'role_karyawan': 'DRIVER',
+              'periode_bulan': 12,
+              'periode_tahun': 2026,
+              'gaji_pokok': 3500000,
+              'total_insentif': 650000,
+              'total_potongan': 50000,
+              'gaji_bersih': 4100000,
+              'status': 'DIBAYAR',
+              'tanggal_dibayar': '2026-12-07T14:00:00Z',
+            },
+          });
+        }
+        if (options.path == ApiEndpoints.userPayrollHistory &&
+            options.method == 'GET') {
+          return _jsonResponse({
+            'success': true,
+            'data': [
+              {
+                'id': 11,
+                'nomor_slip': 'PAY-202612-0011',
+                'user_id': 7,
+                'nama_karyawan': 'Dedi Kurniawan',
+                'role_karyawan': 'DRIVER',
+                'periode_bulan': 12,
+                'periode_tahun': 2026,
+                'gaji_pokok': 3500000,
+                'total_insentif': 650000,
+                'total_potongan': 50000,
+                'gaji_bersih': 4100000,
+                'status': 'DIBAYAR',
+              },
+            ],
+          });
+        }
+        throw StateError('Unexpected: ${options.method} ${options.path}');
+      });
+      apiClient.dio.httpClientAdapter = adapter;
+
+      final authRepo = AuthRepository(
+        apiClient: apiClient,
+        enableRemoteSync: false,
+      );
+      final repo = PayrollRepository(
+        authRepository: authRepo,
+        apiClient: apiClient,
+        enableRemoteSync: true,
+      );
+
+      final list = await repo.fetchPayrolls(month: 12, year: 2026);
+      expect(list, hasLength(1));
+      expect(list.first.nomorSlip, 'PAY-202612-0011');
+      expect(list.first.gajiBersih, 4100000);
+      expect(list.first.status, PayrollStatus.draft);
+
+      final generated = await repo.generatePayroll(
+        userId: 7,
+        periodeBulan: 12,
+        periodeTahun: 2026,
+        gajiPokok: 3500000,
+        totalPotongan: 50000,
+        catatan: 'Gaji Desember',
+      );
+      expect(generated.nomorSlip, 'PAY-202612-0012');
+      expect(generated.status, PayrollStatus.verifikasiFinance);
+
+      final detailed = await repo.fetchPayrollDetail(11);
+      expect(detailed.incentiveDetails, hasLength(2));
+      expect(detailed.incentiveDetails.first.amount, 400000);
+
+      final paid = await repo.payPayroll(11);
+      expect(paid.status, PayrollStatus.dibayar);
+
+      final myHistory = await repo.fetchMyPayrollHistory();
+      expect(myHistory, hasLength(1));
+      expect(myHistory.first.isPaid, isTrue);
+    },
+  );
+
+  testWidgets(
+    'PayrollScreen pay flow + PayrollDetailSheet & DriverPayrollHistoryScreen render without overflow on 360x800',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(const DobrakMandiriApp(enableRemoteSync: false));
+      await tester.pumpAndSettle();
+
+      await _signInViaForm(tester, 'kurir@dobrakmandiri.id');
+      await tester.tap(find.byTooltip('Slip Gaji Saya'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Riwayat Slip Gaji Saya'), findsOneWidget);
+      expect(find.text('PAY-202611-0003'), findsOneWidget);
+
+      await tester.tap(find.text('PAY-202611-0003'));
+      await tester.pumpAndSettle();
+      expect(find.text('Rincian Komponen Gaji'), findsOneWidget);
+      expect(find.text('= Gaji Bersih'), findsOneWidget);
+
+      final closeBtn = find.byKey(const ValueKey('payroll_detail_close'));
+      await tester.ensureVisible(closeBtn);
+      await tester.tap(closeBtn);
+      await tester.pumpAndSettle();
+
+      // Switch to Finance session to test PayrollScreen pay confirmation & status badges
+      await tester.tap(find.byIcon(Icons.menu));
+      await tester.pumpAndSettle();
+      final logoutBtn = find.text('Keluar dari ERP');
+      await tester.ensureVisible(logoutBtn);
+      await tester.tap(logoutBtn);
+      await tester.pumpAndSettle();
+
+      await _signInViaForm(tester, 'finance@dobrakmandiri.id');
+      await tester.scrollUntilVisible(find.text('Kelola Payroll'), 200);
+      await tester.tap(find.text('Kelola Payroll'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const ValueKey('payroll_generate_fab')),
+        findsOneWidget,
+      );
+      expect(find.text('PAY-202611-0003'), findsOneWidget);
+
+      final payBtn = find.byKey(const ValueKey('payroll_pay_btn_3'));
+      await tester.drag(find.byType(ListView).first, const Offset(0, -450));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(payBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(payBtn);
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.byKey(const ValueKey('payroll_confirm_pay_button')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Slip gaji PAY-202611-0003 berstatus DIBAYAR.'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  test(
+    'ProcurementRepository.getOrders does not throw RangeError after fetchSuppliers returns 1 supplier',
+    () async {
+      final apiClient = ApiClient(readToken: () => 'jwt-owner');
+      apiClient.dio.httpClientAdapter = _MockDioAdapter((options, _) {
+        if (options.path == ApiEndpoints.suppliers) {
+          return _jsonResponse({
+            'success': true,
+            'data': [
+              {'id_supplier': 1, 'nama_supplier': 'PT Tunggal'},
+            ],
+          });
+        }
+        throw StateError('Unexpected: ${options.path}');
+      });
+
+      final repo = ProcurementRepository(
+        cashierRepository: CashierRepository(enableRemoteSync: false),
+        apiClient: apiClient,
+        enableRemoteSync: true,
+      );
+      await repo.fetchSuppliers();
+      expect(repo.getSuppliers(), hasLength(1));
+      expect(repo.getOrders(), hasLength(3));
+    },
+  );
+
+  test(
+    'Owner approval succeeds cleanly on legacy DISETUJUI row when /owner/pengadaan/{id}/putuskan returns 422 berstatus Disetujui',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final apiClient = ApiClient(readToken: () => 'jwt-owner');
+      var ownerDecideCalls = 0;
+
+      apiClient.dio.httpClientAdapter = _MockDioAdapter((options, _) {
+        if (options.path == ApiEndpoints.ownerProcurement &&
+            options.method == 'GET') {
+          return _jsonResponse({
+            'success': true,
+            'data': [
+              {
+                'id_pengadaan': 1,
+                'nomor_pengadaan': 'PGD/2026/12/0001',
+                'status': 'DISETUJUI',
+                'supplier': {
+                  'id_supplier': 1,
+                  'nama_supplier': 'PT Semen Nusantara Abadi',
+                },
+                'pengadaan_item': [
+                  {
+                    'id_pengadaan_item': 1,
+                    'id_produk': 1,
+                    'nama_produk': 'Kosen',
+                    'satuan': 'unit',
+                    'jumlah_diminta': 5,
+                    'harga_satuan': 200000,
+                  },
+                ],
+              },
+            ],
+          });
+        }
+        if (options.path == ApiEndpoints.ownerProcurementDecide(1)) {
+          ownerDecideCalls++;
+          return _jsonResponse({
+            'success': false,
+            'message':
+                'Pengadaan berstatus Disetujui tidak dapat diputuskan pada tahap ini (harus VERIFIKASI_FINANCE).',
+          }, statusCode: 422);
+        }
+        throw StateError('Unexpected: ${options.method} ${options.path}');
+      });
+
+      final repo = ProcurementRepository(
+        cashierRepository: CashierRepository(enableRemoteSync: false),
+        apiClient: apiClient,
+        prefs: prefs,
+        enableRemoteSync: true,
+      );
+      await repo.fetchProcurements(endpoint: ApiEndpoints.ownerProcurement);
+      final approved = await repo.ownerApproveOrder(
+        '1',
+        approve: true,
+        approverName: 'Owner',
+      );
+      expect(approved.status, ProcurementStatus.disetujui);
+      expect(ownerDecideCalls, 1);
+    },
+  );
+
+  test(
+    'receiveGoods falls back cleanly when backend requires items[] or top-level scalar jumlah_diterima',
+    () async {
+      final apiClient = ApiClient(readToken: () => 'jwt-gudang');
+      var receiveCalls = 0;
+
+      apiClient.dio.httpClientAdapter = _MockDioAdapter((options, body) {
+        if (options.path == ApiEndpoints.procurement &&
+            options.method == 'GET') {
+          return _jsonResponse({
+            'success': true,
+            'data': [
+              {
+                'id_pengadaan': 10,
+                'nomor_pengadaan': 'PGD/2026/12/0001',
+                'status': 'DISETUJUI',
+                'disetujui_finance_oleh': 2,
+                'disetujui_owner_oleh': 5,
+                'supplier': {'id_supplier': 1, 'nama_supplier': 'PT Semen'},
+                'pengadaan_item': [
+                  {
+                    'id_pengadaan_item': 3,
+                    'id_produk': 5,
+                    'nama_produk': 'Besi 4 mm',
+                    'satuan': 'unit',
+                    'jumlah_diminta': 20,
+                    'harga_satuan': 4800,
+                  },
+                ],
+              },
+            ],
+          });
+        }
+        if (options.path == ApiEndpoints.procurementReceive(10) &&
+            options.method == 'POST') {
+          receiveCalls++;
+          final hasItemArray =
+              (body['item'] is List && (body['item'] as List).isNotEmpty) ||
+              (body['barang'] is List && (body['barang'] as List).isNotEmpty);
+          if (!hasItemArray) {
+            return _jsonResponse({
+              'success': false,
+              'message': 'Data yang dikirim tidak valid.',
+              'errors': {
+                'barang': ['Minimal satu barang wajib diisi.'],
+              },
+            }, statusCode: 422);
+          }
+          if (!body.containsKey('jumlah_diterima')) {
+            return _jsonResponse({
+              'success': false,
+              'message': 'Data yang dikirim tidak valid.',
+              'errors': {
+                'jumlah_diterima': ['Jumlah diterima wajib diisi.'],
+              },
+            }, statusCode: 422);
+          }
+          expect(body['tanggal_penerimaan'], matches(r'^\d{4}-\d{2}-\d{2}$'));
+          expect(body['nomor_surat_jalan'], 'SJ-TEST-01');
+          expect(body['jumlah_diterima'], 20);
+          final firstItem = (body['item'] as List).first as Map;
+          expect(firstItem['jumlah'], 20);
+          expect(firstItem['jumlah_diterima'], 20);
+          expect(firstItem['harga_modal'], 4800);
+          return _jsonResponse({'success': true, 'data': {}});
+        }
+        throw StateError('Unexpected: ${options.method} ${options.path}');
+      });
+
+      final repo = ProcurementRepository(
+        cashierRepository: CashierRepository(enableRemoteSync: false),
+        apiClient: apiClient,
+        enableRemoteSync: true,
+      );
+      await repo.fetchProcurements(endpoint: ApiEndpoints.procurement);
+      final received = await repo.receiveGoods(
+        '10',
+        receiverName: 'Petugas Gudang',
+        deliveryNote: 'SJ-TEST-01',
+      );
+      expect(received.status, ProcurementStatus.selesaiDiterima);
+      expect(received.items.single.jumlahDiterima, 20);
+      expect(receiveCalls, 1);
+    },
+  );
+
+  test(
+    'receiveGoods preserves meaningful validation error instead of fallback missing-items error',
+    () async {
+      final apiClient = ApiClient(readToken: () => 'jwt-gudang');
+      apiClient.dio.httpClientAdapter = _MockDioAdapter((options, body) {
+        if (options.path == ApiEndpoints.procurement &&
+            options.method == 'GET') {
+          return _jsonResponse({
+            'success': true,
+            'data': [
+              {
+                'id_pengadaan': 10,
+                'nomor_pengadaan': 'PGD/2026/12/0001',
+                'status': 'DISETUJUI',
+                'supplier': {'id_supplier': 1, 'nama_supplier': 'PT Semen'},
+                'pengadaan_item': [
+                  {
+                    'id_pengadaan_item': 3,
+                    'id_produk': 5,
+                    'nama_produk': 'Besi 4 mm',
+                    'satuan': 'unit',
+                    'jumlah_diminta': 20,
+                    'harga_satuan': 4800,
+                  },
+                ],
+              },
+            ],
+          });
+        }
+        if (options.path == ApiEndpoints.procurementReceive(10) &&
+            options.method == 'POST') {
+          final map = body ?? const <String, dynamic>{};
+          if (!map.containsKey('item')) {
+            return _jsonResponse({
+              'success': false,
+              'message': 'Data yang dikirim tidak valid.',
+              'errors': {
+                'item': ['Minimal satu barang wajib diisi.'],
+              },
+            }, statusCode: 422);
+          }
+          return _jsonResponse({
+            'success': false,
+            'message': 'Data yang dikirim tidak valid.',
+            'errors': {
+              'tanggal_penerimaan': ['Tanggal penerimaan tidak valid.'],
+            },
+          }, statusCode: 422);
+        }
+        throw StateError('Unexpected: ${options.method} ${options.path}');
+      });
+
+      final repo = ProcurementRepository(
+        cashierRepository: CashierRepository(enableRemoteSync: false),
+        apiClient: apiClient,
+        enableRemoteSync: true,
+      );
+      await repo.fetchProcurements(endpoint: ApiEndpoints.procurement);
+      expect(
+        () => repo.receiveGoods('10', receiverName: 'Petugas Gudang'),
+        throwsA(
+          isA<ApiException>().having(
+            (e) => e.detailedMessage,
+            'detailedMessage',
+            contains('Tanggal penerimaan tidak valid.'),
+          ),
+        ),
+      );
+    },
+  );
+
+  testWidgets(
+    'Gudang Goods Receipt confirmation dialog submits without quantity inputs on 360x800',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(const DobrakMandiriApp(enableRemoteSync: false));
+      await tester.pumpAndSettle();
+
+      await _signInViaForm(tester, 'gudang@dobrakmandiri.id');
+      await tester.tap(find.byIcon(Icons.menu));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Pengadaan Barang (PO)'));
+      await tester.pumpAndSettle();
+
+      final grButton = find.byKey(const ValueKey('goods_receipt_PO-003'));
+      await tester.scrollUntilVisible(
+        grButton,
+        200,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.tap(grButton);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const ValueKey('goods_receipt_qty_POI-3')),
+        findsNothing,
+      );
+      await tester.tap(
+        find.byKey(const ValueKey('goods_receipt_confirm_button')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(
+          'Goods Receipt selesai untuk PO-20261204-009. Stok gudang diperbarui!',
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  test(
+    'receiveGoods auto-posts DRAFT penerimaan via /posting and refresh stays Selesai Diterima when /sisa is 0',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final apiClient = ApiClient(readToken: () => 'jwt-gudang');
+      var receiptCreated = 0;
+      var receiptPosted = 0;
+
+      apiClient.dio.httpClientAdapter = _MockDioAdapter((options, body) {
+        if (options.path == ApiEndpoints.procurement &&
+            options.method == 'GET') {
+          return _jsonResponse({
+            'success': true,
+            'data': [
+              {
+                'id_pengadaan': 10,
+                'nomor_pengadaan': 'PGD/2026/12/0001',
+                'status': 'DISETUJUI',
+                'disetujui_finance_oleh': 2,
+                'disetujui_owner_oleh': 5,
+                'supplier': {'id_supplier': 1, 'nama_supplier': 'PT Semen'},
+                'pengadaan_item': [
+                  {
+                    'id_pengadaan_item': 3,
+                    'id_produk': 5,
+                    'nama_produk': 'Besi 4 mm',
+                    'satuan': 'unit',
+                    'jumlah_diminta': 20,
+                    'harga_satuan': 4800,
+                  },
+                ],
+              },
+            ],
+          });
+        }
+        if (options.path == ApiEndpoints.procurementById(10) &&
+            options.method == 'GET') {
+          return _jsonResponse({
+            'success': true,
+            'data': {'id_pengadaan': 10, 'penerimaan': []},
+          });
+        }
+        if (options.path == ApiEndpoints.procurementReceipts &&
+            options.method == 'GET') {
+          return _jsonResponse({'success': true, 'data': []});
+        }
+        if (options.path == ApiEndpoints.procurementReceive(10) &&
+            options.method == 'POST') {
+          receiptCreated++;
+          return _jsonResponse({
+            'success': true,
+            'data': {
+              'id_penerimaan': 77,
+              'id_pengadaan': 10,
+              'status': 'DRAFT',
+              'posted_at': null,
+            },
+          }, statusCode: 201);
+        }
+        if (options.path == ApiEndpoints.postProcurementReceipt(77) &&
+            options.method == 'POST') {
+          receiptPosted++;
+          return _jsonResponse({
+            'success': true,
+            'data': {
+              'id_penerimaan': 77,
+              'status': 'POSTED',
+              'posted_at': '2026-12-07T22:20:00Z',
+            },
+          });
+        }
+        if (options.path == ApiEndpoints.procurementRemaining(10) &&
+            options.method == 'GET') {
+          return _jsonResponse({
+            'success': true,
+            'data': receiptPosted > 0
+                ? {'sisa': 0, 'total_diterima': 20}
+                : {'sisa': 20, 'total_diterima': 0},
+          });
+        }
+        throw StateError('Unexpected: ${options.method} ${options.path}');
+      });
+
+      final repo = ProcurementRepository(
+        cashierRepository: CashierRepository(enableRemoteSync: false),
+        apiClient: apiClient,
+        prefs: prefs,
+        enableRemoteSync: true,
+      );
+      await repo.fetchProcurements(endpoint: ApiEndpoints.procurement);
+      final received = await repo.receiveGoods(
+        '10',
+        receiverName: 'Petugas Gudang',
+      );
+      expect(receiptCreated, 1);
+      expect(receiptPosted, 1);
+      expect(received.status, ProcurementStatus.selesaiDiterima);
+
+      final refreshed = await repo.fetchProcurements(
+        endpoint: ApiEndpoints.procurement,
+      );
+      expect(refreshed.single.status, ProcurementStatus.selesaiDiterima);
+    },
+  );
+
+  test(
+    'receiveGoods posts existing DRAFT penerimaan instead of creating a duplicate draft',
+    () async {
+      final apiClient = ApiClient(readToken: () => 'jwt-gudang');
+      var createCalls = 0;
+      var postCalls = 0;
+
+      apiClient.dio.httpClientAdapter = _MockDioAdapter((options, body) {
+        if (options.path == ApiEndpoints.procurement &&
+            options.method == 'GET') {
+          return _jsonResponse({
+            'success': true,
+            'data': [
+              {
+                'id_pengadaan': 11,
+                'nomor_pengadaan': 'PGD/2026/12/0002',
+                'status': 'DISETUJUI',
+                'supplier': {'id_supplier': 1, 'nama_supplier': 'PT Semen'},
+                'pengadaan_item': [
+                  {
+                    'id_pengadaan_item': 4,
+                    'id_produk': 5,
+                    'nama_produk': 'Besi 4 mm',
+                    'satuan': 'unit',
+                    'jumlah_diminta': 10,
+                    'harga_satuan': 4800,
+                  },
+                ],
+              },
+            ],
+          });
+        }
+        if (options.path == ApiEndpoints.procurementById(11) &&
+            options.method == 'GET') {
+          return _jsonResponse({
+            'success': true,
+            'data': {
+              'id_pengadaan': 11,
+              'penerimaan': [
+                {
+                  'id_penerimaan': 88,
+                  'id_pengadaan': 11,
+                  'status': 'DRAFT',
+                  'posted_at': null,
+                },
+              ],
+            },
+          });
+        }
+        if (options.path == ApiEndpoints.procurementRemaining(11) &&
+            options.method == 'GET') {
+          return _jsonResponse({
+            'success': true,
+            'data': {'sisa': 10, 'total_diterima': 0},
+          });
+        }
+        if (options.path == ApiEndpoints.procurementReceive(11) &&
+            options.method == 'POST') {
+          createCalls++;
+          return _jsonResponse({'success': true, 'data': {}});
+        }
+        if (options.path == ApiEndpoints.postProcurementReceipt(88) &&
+            options.method == 'POST') {
+          postCalls++;
+          return _jsonResponse({
+            'success': true,
+            'data': {
+              'id_penerimaan': 88,
+              'status': 'POSTED',
+              'posted_at': '2026-12-07T22:25:00Z',
+            },
+          });
+        }
+        throw StateError('Unexpected: ${options.method} ${options.path}');
+      });
+
+      final repo = ProcurementRepository(
+        cashierRepository: CashierRepository(enableRemoteSync: false),
+        apiClient: apiClient,
+        enableRemoteSync: true,
+      );
+      await repo.fetchProcurements(endpoint: ApiEndpoints.procurement);
+      final received = await repo.receiveGoods(
+        '11',
+        receiverName: 'Petugas Gudang',
+      );
+      expect(createCalls, 0);
+      expect(postCalls, 1);
+      expect(received.status, ProcurementStatus.selesaiDiterima);
     },
   );
 }

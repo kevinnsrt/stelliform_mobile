@@ -11,7 +11,7 @@ abstract final class BackendFeatureFlags {
   static const bool optionalStockSyncSupported = false;
 
   /// Staff payroll disbursement backend endpoints.
-  static const bool payrollModuleSupported = false;
+  static const bool payrollModuleSupported = true;
 
   /// Operational expense recording endpoint (`Finance` module is read-only on backend).
   static const bool operationalExpensePostSupported = false;

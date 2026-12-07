@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import 'package:stelliform_mobile/app/config/app_colors.dart';
@@ -232,7 +233,14 @@ class _DriverPodScreenState extends State<DriverPodScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Kurir & Bukti Pengiriman (POD)'),
-        actions: const [ThemeToggleButton()],
+        actions: [
+          const ThemeToggleButton(),
+          IconButton(
+            tooltip: 'Slip Gaji Saya',
+            icon: const Icon(Icons.payments_outlined),
+            onPressed: () => context.go(AppRoutes.myPayrollHistory),
+          ),
+        ],
       ),
       drawer: const ErpNavigationDrawer(currentPath: AppRoutes.driverPod),
       body: activeOrder == null

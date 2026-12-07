@@ -234,6 +234,7 @@ class ProcurementController extends ChangeNotifier {
     required String receiverName,
     String? deliveryNote,
   }) async {
+    if (_isSubmitting) return false;
     _isSubmitting = true;
     _errorMessage = null;
     _lastException = null;

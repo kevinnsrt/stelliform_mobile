@@ -68,6 +68,13 @@ abstract final class ApiEndpoints {
   static String procurementRemaining(int id) => '/gudang/pengadaan/$id/sisa';
   static String procurementReceive(int id) =>
       '/gudang/pengadaan/$id/penerimaan';
+  static const String procurementReceipts = '/gudang/penerimaan';
+  static String postProcurementReceipt(int receiptId) =>
+      '/gudang/penerimaan/$receiptId/posting';
+  static String postNestedProcurementReceipt(
+    int procurementId,
+    int receiptId,
+  ) => '/gudang/pengadaan/$procurementId/penerimaan/$receiptId/posting';
   static const String financeProcurement = '/finance/pengadaan';
   static String financeProcurementById(int id) => '/finance/pengadaan/$id';
   static String financeProcurementDecide(int id) =>
@@ -93,6 +100,13 @@ abstract final class ApiEndpoints {
   static const String financeTransactions = '/finance/rekap/transaksi';
   static const String financeInventoryValue = '/finance/rekap/stok';
   static String financeExportCsv(String type) => '/finance/rekap/$type/ekspor';
+
+  // 10b. Payroll (Penggajian)
+  static const String financePayroll = '/finance/payroll';
+  static const String financePayrollGenerate = '/finance/payroll/generate';
+  static String financePayrollById(int id) => '/finance/payroll/$id';
+  static String financePayrollPay(int id) => '/finance/payroll/$id/bayar';
+  static const String userPayrollHistory = '/user/payroll/history';
 
   // 11. Sistem (Owner Administration)
   static const String ownerUsers = '/owner/users';

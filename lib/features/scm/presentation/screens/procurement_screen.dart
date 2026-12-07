@@ -25,6 +25,7 @@ class ProcurementScreen extends StatefulWidget {
 
 class _ProcurementScreenState extends State<ProcurementScreen> {
   ProcurementStatus? _statusFilter;
+  bool _isHandlingReceipt = false;
 
   @override
   void initState() {
@@ -384,69 +385,91 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
   }
 
   Future<void> _handleGoodsReceipt(ProcurementOrderModel order) async {
+    if (_isHandlingReceipt) return;
+    _isHandlingReceipt = true;
     final noteController = TextEditingController();
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Konfirmasi Penerimaan Barang'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Terima seluruh barang untuk PO ${order.nomorPengadaan} dan tambahkan ke stok gudang?',
-                style: TextStyle(
-                  fontSize: 13,
-                  color: AppColors.of(context).textSecondary,
-                ),
-              ),
-              const SizedBox(height: 12),
-              CustomTextField(
-                controller: noteController,
-                label: 'No. Surat Jalan Supplier / Catatan (Opsional)',
-                hintText: 'Contoh: SJ-SUP-2026-88',
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Batal'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Terima Barang'),
-          ),
-        ],
-      ),
-    );
+    var dialogPopped = false;
 
-    if (confirmed != true || !mounted) return;
-    final receiver =
-        context.read<AuthController>().currentUser?.name ?? 'Staff Gudang';
-    final procurement = context.read<ProcurementController>();
-    final ok = await procurement.receiveApprovedOrder(
-      idPengadaan: order.idPengadaan,
-      receiverName: receiver,
-      deliveryNote: noteController.text,
-    );
-    if (!mounted) return;
-    if (!ok) {
-      ApiErrorFeedback.showSnackBar(
-        context,
-        procurement.lastException ?? procurement.errorMessage,
-      );
-      return;
-    }
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Goods Receipt selesai untuk ${order.nomorPengadaan}. Stok gudang diperbarui!',
+    try {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Konfirmasi Penerimaan Barang'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Terima seluruh barang sesuai PO ${order.nomorPengadaan} dan tambah stok gudang sekarang?',
+                ),
+                const SizedBox(height: 12),
+                CustomTextField(
+                  controller: noteController,
+                  label: 'No. Surat Jalan Supplier / Catatan (Opsional)',
+                  hintText: 'Contoh: SJ-SUP-2026-88',
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                if (dialogPopped) return;
+                dialogPopped = true;
+                Navigator.of(dialogContext).pop(false);
+              },
+              child: const Text('Batal'),
+            ),
+            ElevatedButton(
+              key: const ValueKey('goods_receipt_confirm_button'),
+              onPressed: () {
+                if (dialogPopped) return;
+                dialogPopped = true;
+                Navigator.of(dialogContext).pop(true);
+              },
+              child: const Text('Terima Barang'),
+            ),
+          ],
         ),
-      ),
-    );
+      );
+
+      if (confirmed != true || !mounted) return;
+      final receiver =
+          context.read<AuthController>().currentUser?.name ?? 'Staff Gudang';
+      final procurement = context.read<ProcurementController>();
+      final scm = context.read<ScmController>();
+      final ok = await procurement.receiveApprovedOrder(
+        idPengadaan: order.idPengadaan,
+        receiverName: receiver,
+        deliveryNote: noteController.text,
+      );
+      if (!mounted) return;
+      if (!ok) {
+        ApiErrorFeedback.showSnackBar(
+          context,
+          procurement.lastException ?? procurement.errorMessage,
+        );
+        return;
+      }
+      await scm.loadWarehouseData(
+        includeInventory: true,
+        includeOpname: false,
+        includeDeliveries: false,
+      );
+      if (!mounted) return;
+      await procurement.loadAll(includeSuppliers: false);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Goods Receipt selesai untuk ${order.nomorPengadaan}. Stok gudang diperbarui!',
+          ),
+        ),
+      );
+    } finally {
+      _isHandlingReceipt = false;
+    }
   }
 
   @override
