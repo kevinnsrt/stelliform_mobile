@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:stelliform_mobile/features/scm/data/pengiriman_model.dart';
 
 /// Supported sales and inventory units in Dobrak Mandiri building store.
 enum ProductUnit {
@@ -503,6 +504,7 @@ class TransactionReceipt {
     this.bankName,
     this.tempoDueDate,
     this.deliveryOrderId,
+    this.pengiriman,
     this.notes,
   });
 
@@ -569,6 +571,9 @@ class TransactionReceipt {
   /// Linked SCM delivery order identifier if [fulfillmentType] is delivery.
   final String? deliveryOrderId;
 
+  /// Backend-created delivery resource linked to this POS transaction.
+  final PengirimanModel? pengiriman;
+
   /// Optional transaction notes (`catatan`).
   final String? notes;
 
@@ -590,8 +595,13 @@ class TransactionReceipt {
       statusPembayaran: statusPembayaran,
     );
     final total = (json['total_pembayaran'] as num?)?.toDouble() ?? 0;
-    final needsDelivery = json['perlu_diantar'] as bool? ?? false;
     final txId = (json['id_transaksi'] as num?)?.toInt();
+    final rawDelivery = json['pengiriman'];
+    final pengiriman = rawDelivery is Map<String, dynamic>
+        ? PengirimanModel.fromJson(rawDelivery)
+        : null;
+    final needsDelivery =
+        (json['perlu_diantar'] as bool? ?? false) || pengiriman != null;
 
     return TransactionReceipt(
       transactionId: txId,
@@ -620,7 +630,10 @@ class TransactionReceipt {
       customerPhone: pelangganMap?['telepon'] as String?,
       deliveryAddress: pelangganMap?['alamat'] as String?,
       bankName: json['referensi_pembayaran'] as String?,
-      deliveryOrderId: needsDelivery && txId != null ? 'SJ-$txId' : null,
+      deliveryOrderId:
+          pengiriman?.nomorPengiriman ??
+          (needsDelivery && txId != null ? 'SJ-$txId' : null),
+      pengiriman: pengiriman,
       notes: json['catatan'] as String?,
     );
   }

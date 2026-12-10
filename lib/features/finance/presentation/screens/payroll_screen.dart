@@ -8,7 +8,6 @@ import 'package:stelliform_mobile/core/widgets/custom_button.dart';
 import 'package:stelliform_mobile/core/widgets/custom_textfield.dart';
 import 'package:stelliform_mobile/core/widgets/loading_indicator.dart';
 import 'package:stelliform_mobile/features/auth/controllers/auth_controller.dart';
-import 'package:stelliform_mobile/features/auth/data/auth_models.dart';
 import 'package:stelliform_mobile/features/finance/controllers/payroll_controller.dart';
 import 'package:stelliform_mobile/features/finance/data/models/payroll_model.dart';
 import 'package:stelliform_mobile/features/finance/presentation/screens/payroll_detail_sheet.dart';
@@ -34,198 +33,14 @@ class _PayrollScreenState extends State<PayrollScreen> {
 
   Future<void> _showGeneratePayrollDialog() async {
     final controller = context.read<PayrollController>();
-    final employees = controller.employeeOptions;
-    AuthUser? selectedEmployee = employees.isNotEmpty ? employees.first : null;
-    final userIdCtrl = TextEditingController(
-      text: (selectedEmployee?.numericId ?? 1).toString(),
-    );
-    final baseSalaryCtrl = TextEditingController(text: '3500000');
-    final deductionCtrl = TextEditingController(text: '0');
-    final notesCtrl = TextEditingController();
-
-    final now = DateTime.now();
-    int selectedMonth = now.month;
-    int selectedYear = now.year;
-    String? formError;
-
-    final confirmed = await showDialog<bool>(
+    final created = await showDialog<PayrollModel>(
       context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setModalState) => AlertDialog(
-          title: const Text('Buat Draf Gaji'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (employees.isNotEmpty) ...[
-                  DropdownButtonFormField<AuthUser>(
-                    initialValue: selectedEmployee,
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Karyawan'),
-                    items: employees
-                        .map(
-                          (u) => DropdownMenuItem(
-                            value: u,
-                            child: Text(
-                              '${u.name} (${u.role.registrationCode})',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: (value) {
-                      if (value != null) {
-                        setModalState(() {
-                          selectedEmployee = value;
-                          if (value.numericId != null) {
-                            userIdCtrl.text = value.numericId.toString();
-                          }
-                        });
-                      }
-                    },
-                  ),
-                  const SizedBox(height: 10),
-                ],
-                CustomTextField(
-                  key: const ValueKey('payroll_user_id_field'),
-                  controller: userIdCtrl,
-                  label: 'ID Karyawan (user_id)',
-                  keyboardType: TextInputType.number,
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: DropdownButtonFormField<int>(
-                        initialValue: selectedMonth,
-                        isExpanded: true,
-                        decoration: const InputDecoration(labelText: 'Bulan'),
-                        items: List.generate(
-                          12,
-                          (idx) => DropdownMenuItem(
-                            value: idx + 1,
-                            child: Text(
-                              PayrollModel.monthName(idx + 1),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ),
-                        onChanged: (value) {
-                          if (value != null) {
-                            setModalState(() => selectedMonth = value);
-                          }
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: DropdownButtonFormField<int>(
-                        initialValue: selectedYear,
-                        isExpanded: true,
-                        decoration: const InputDecoration(labelText: 'Tahun'),
-                        items: [now.year - 1, now.year, now.year + 1]
-                            .map(
-                              (y) =>
-                                  DropdownMenuItem(value: y, child: Text('$y')),
-                            )
-                            .toList(),
-                        onChanged: (value) {
-                          if (value != null) {
-                            setModalState(() => selectedYear = value);
-                          }
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                CustomTextField(
-                  key: const ValueKey('payroll_base_salary_field'),
-                  controller: baseSalaryCtrl,
-                  label: 'Gaji Pokok (Rp)',
-                  keyboardType: TextInputType.number,
-                ),
-                const SizedBox(height: 10),
-                CustomTextField(
-                  key: const ValueKey('payroll_deduction_field'),
-                  controller: deductionCtrl,
-                  label: 'Total Potongan (Rp)',
-                  keyboardType: TextInputType.number,
-                ),
-                const SizedBox(height: 10),
-                CustomTextField(
-                  key: const ValueKey('payroll_notes_field'),
-                  controller: notesCtrl,
-                  label: 'Catatan (Opsional)',
-                  maxLines: 2,
-                ),
-                if (formError != null) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    formError!,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: AppColors.of(context).danger,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Batal'),
-            ),
-            ElevatedButton(
-              key: const ValueKey('payroll_generate_submit'),
-              onPressed: () {
-                final uid = int.tryParse(userIdCtrl.text.trim()) ?? 0;
-                final gaji = double.tryParse(baseSalaryCtrl.text.trim()) ?? -1;
-                if (uid <= 0 || gaji < 0) {
-                  setModalState(() {
-                    formError = 'Isi ID karyawan dan gaji pokok yang valid.';
-                  });
-                  return;
-                }
-                Navigator.of(dialogContext).pop(true);
-              },
-              child: const Text('Generate Draf'),
-            ),
-          ],
-        ),
-      ),
-    );
-
-    if (confirmed != true || !mounted) return;
-
-    final uid = int.tryParse(userIdCtrl.text.trim()) ?? 0;
-    final gajiPokok = double.tryParse(baseSalaryCtrl.text.trim()) ?? 0;
-    final potongan = double.tryParse(deductionCtrl.text.trim()) ?? 0;
-
-    final created = await controller.generatePayroll(
-      userId: uid,
-      periodeBulan: selectedMonth,
-      periodeTahun: selectedYear,
-      gajiPokok: gajiPokok,
-      totalPotongan: potongan,
-      catatan: notesCtrl.text,
-      fallbackEmployeeName: selectedEmployee?.name,
-      fallbackRole: selectedEmployee?.role.registrationCode,
+      builder: (_) => const _PayrollDraftDialog(),
     );
     if (!mounted) return;
-
-    if (created == null) {
-      ApiErrorFeedback.showSnackBar(
-        context,
-        controller.lastException ?? controller.errorMessage,
-        fallbackMessage: 'Gagal membuat draf gaji.',
-      );
-      return;
-    }
+    if (created == null) return;
+    await controller.fetchPayrolls();
+    if (!mounted) return;
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -676,6 +491,521 @@ class _PayrollScreenState extends State<PayrollScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _PayrollDraftDialog extends StatefulWidget {
+  const _PayrollDraftDialog();
+
+  @override
+  State<_PayrollDraftDialog> createState() => _PayrollDraftDialogState();
+}
+
+class _PayrollDraftDialogState extends State<_PayrollDraftDialog> {
+  final _baseSalary = TextEditingController();
+  final _incentive = TextEditingController(text: '0');
+  final _deduction = TextEditingController(text: '0');
+  final _notes = TextEditingController();
+  int _month = DateTime.now().month;
+  int _year = DateTime.now().year;
+  String? _role;
+  PayrollEmployeeModel? _selected;
+  List<PayrollEmployeeModel> _employees = const [];
+  bool _loading = true;
+  bool _submitting = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadEmployees());
+  }
+
+  @override
+  void dispose() {
+    _baseSalary.dispose();
+    _incentive.dispose();
+    _deduction.dispose();
+    _notes.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadEmployees() async {
+    final previousId = _selected?.id;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    final controller = context.read<PayrollController>();
+    await controller.filterEmployees(role: _role, month: _month, year: _year);
+    if (!mounted) return;
+    setState(() {
+      _employees = controller.employees;
+      _selected = previousId == null
+          ? null
+          : _employees.where((item) => item.id == previousId).firstOrNull;
+      _error = controller.errorMessage;
+      _loading = false;
+    });
+    _applySelectedEmployee();
+  }
+
+  void _applySelectedEmployee() {
+    final employee = _selected;
+    _baseSalary.text = employee == null
+        ? ''
+        : employee.gajiPokok.toStringAsFixed(0);
+    _incentive.text = _showIncentiveField(employee)
+        ? employee!.totalInsentif.toStringAsFixed(0)
+        : '0';
+    if (_showIncentiveField(employee)) {
+      _refreshGudangIncentive(employee!);
+    }
+  }
+
+  Future<void> _refreshGudangIncentive(PayrollEmployeeModel employee) async {
+    final controller = context.read<PayrollController>();
+    final preview = await controller.previewIncentive(
+      userId: employee.id,
+      month: _month,
+      year: _year,
+    );
+    if (!mounted) return;
+    if (preview == null) {
+      setState(() {
+        _error =
+            controller.errorMessage ??
+            'Gagal memuat insentif pengantaran dari server.';
+      });
+      return;
+    }
+    if (_selected?.id != employee.id) return;
+    setState(() {
+      _incentive.text = preview.totalInsentif.toStringAsFixed(0);
+      _error = null;
+    });
+  }
+
+  bool _isGudangRole(String? role) =>
+      (role ?? '').trim().toUpperCase() == 'GUDANG';
+
+  bool _isGudang(PayrollEmployeeModel employee) => _isGudangRole(employee.role);
+
+  bool _showIncentiveField(PayrollEmployeeModel? employee) {
+    // Tampilkan HANYA jika role filter aktif GUDANG DAN user GUDANG sudah dipilih.
+    return _isGudangRole(_role) && employee != null && _isGudang(employee);
+  }
+
+  Future<void> _submit() async {
+    final employee = _selected;
+    final salary = double.tryParse(_baseSalary.text.trim());
+    final incentive = _showIncentiveField(employee)
+        ? double.tryParse(_incentive.text.trim())
+        : 0.0;
+    final deduction = double.tryParse(_deduction.text.trim());
+    if (employee == null ||
+        salary == null ||
+        salary < 0 ||
+        incentive == null ||
+        incentive < 0 ||
+        deduction == null ||
+        deduction < 0) {
+      setState(
+        () => _error = 'Pilih karyawan dan masukkan nominal gaji yang valid.',
+      );
+      return;
+    }
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+    final created = await context.read<PayrollController>().generatePayroll(
+      userId: employee.id,
+      periodeBulan: _month,
+      periodeTahun: _year,
+      gajiPokok: salary,
+      totalPotongan: deduction,
+      totalInsentif: incentive,
+      catatan: _notes.text,
+      fallbackEmployeeName: employee.name,
+      fallbackRole: employee.role,
+    );
+    if (!mounted) return;
+    setState(() => _submitting = false);
+    if (created == null) {
+      setState(
+        () => _error =
+            context.read<PayrollController>().errorMessage ??
+            'Gagal menyimpan draf gaji.',
+      );
+      return;
+    }
+    Navigator.of(context).pop(created);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppColors.of(context);
+    final controller = context.watch<PayrollController>();
+    final controllerRoles = controller.availableRoles;
+    final roles = controllerRoles.isNotEmpty
+        ? controllerRoles
+        : _employees
+              .map((employee) => employee.role.trim())
+              .where((role) => role.isNotEmpty)
+              .toSet()
+              .toList(growable: false);
+    final years = [
+      DateTime.now().year - 1,
+      DateTime.now().year,
+      DateTime.now().year + 1,
+    ];
+    final selected = _selected;
+    final showIncentive = _showIncentiveField(selected);
+
+    return AlertDialog(
+      title: const Text('Buat Draf Gaji'),
+      content: SizedBox(
+        width: 520,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Padding atas mencegah floating label dropdown terpotong.
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: DropdownButtonFormField<int>(
+                      initialValue: _month,
+                      isExpanded: true,
+                      decoration: const InputDecoration(labelText: 'Bulan'),
+                      items: List.generate(
+                        12,
+                        (index) => DropdownMenuItem(
+                          value: index + 1,
+                          child: Text(
+                            PayrollModel.monthName(index + 1),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                      onChanged: (value) {
+                        if (value == null) return;
+                        setState(() => _month = value);
+                        _loadEmployees();
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    flex: 2,
+                    child: DropdownButtonFormField<int>(
+                      initialValue: _year,
+                      isExpanded: true,
+                      decoration: const InputDecoration(labelText: 'Tahun'),
+                      items: years
+                          .map(
+                            (year) => DropdownMenuItem(
+                              value: year,
+                              child: Text('$year'),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (value) {
+                        if (value == null) return;
+                        setState(() => _year = value);
+                        _loadEmployees();
+                      },
+                    ),
+                  ),
+                ],
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: palette.dangerSoft,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: palette.danger),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _error!,
+                        maxLines: 4,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: palette.danger, fontSize: 12.5),
+                      ),
+                      if (_employees.isEmpty)
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: TextButton(
+                            onPressed: _loading ? null : _loadEmployees,
+                            child: const Text('Coba Lagi'),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+              const SizedBox(height: 10),
+              Text(
+                'Filter role',
+                style: TextStyle(
+                  color: palette.textSecondary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 6),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: ChoiceChip(
+                        label: const Text('Semua'),
+                        selected: _role == null,
+                        onSelected: (_) {
+                          setState(() {
+                            _role = null;
+                            _selected = null;
+                            _incentive.text = '0';
+                          });
+                          _loadEmployees();
+                        },
+                      ),
+                    ),
+                    ...roles.map(
+                      (role) => Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: ChoiceChip(
+                          label: Text(role),
+                          selected: _role == role,
+                          onSelected: (_) {
+                            setState(() {
+                              _role = role;
+                              _selected = null;
+                              _incentive.text = '0';
+                            });
+                            _loadEmployees();
+                          },
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Pilih karyawan',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: palette.textSecondary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Muat ulang daftar karyawan',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: _loading ? null : _loadEmployees,
+                    icon: const Icon(Icons.refresh_rounded, size: 20),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              SizedBox(
+                height: 220,
+                child: _loading
+                    ? const Center(child: CircularProgressIndicator())
+                    : _employees.isEmpty
+                    ? Center(
+                        child: Text(
+                          'Tidak ada karyawan untuk filter ini.',
+                          style: TextStyle(color: palette.textSecondary),
+                          textAlign: TextAlign.center,
+                        ),
+                      )
+                    : ListView.builder(
+                        itemCount: _employees.length,
+                        itemBuilder: (context, index) {
+                          final employee = _employees[index];
+                          final isSelected = employee.id == selected?.id;
+                          return Card(
+                            margin: const EdgeInsets.only(bottom: 6),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              side: BorderSide(
+                                color: isSelected
+                                    ? palette.primary
+                                    : palette.border,
+                                width: isSelected ? 2 : 1,
+                              ),
+                            ),
+                            child: ListTile(
+                              dense: true,
+                              onTap: () => setState(() {
+                                _selected = employee;
+                                _applySelectedEmployee();
+                              }),
+                              title: Text(
+                                employee.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              subtitle: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Wrap(
+                                    spacing: 6,
+                                    runSpacing: 4,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    children: [
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: palette.infoSoft,
+                                          borderRadius: BorderRadius.circular(
+                                            999,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          employee.role,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: palette.info,
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ),
+                                      Text(
+                                        employee.email,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: palette.textSecondary,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  if (_isGudang(employee))
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 2),
+                                      child: Text(
+                                        '${employee.jumlahPengantaran}x pengantaran selesai - Insentif: ${CurrencyFormatter.formatIdr(employee.totalInsentif)}',
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: palette.primary,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                              trailing: isSelected
+                                  ? Icon(
+                                      Icons.check_circle,
+                                      color: palette.primary,
+                                    )
+                                  : null,
+                            ),
+                          );
+                        },
+                      ),
+              ),
+              const SizedBox(height: 10),
+              CustomTextField(
+                key: const ValueKey('payroll_base_salary_field'),
+                controller: _baseSalary,
+                label: 'Gaji Pokok (Rp)',
+                keyboardType: TextInputType.number,
+              ),
+              if (showIncentive) ...[
+                const SizedBox(height: 8),
+                CustomTextField(
+                  key: const ValueKey('payroll_incentive_override_field'),
+                  controller: _incentive,
+                  label: 'Insentif Pengantaran (Rp)',
+                  keyboardType: TextInputType.number,
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Otomatis dari ${selected!.jumlahPengantaran}x pengantaran selesai periode ini (khusus GUDANG).',
+                  style: TextStyle(color: palette.primary, fontSize: 12),
+                ),
+              ],
+              const SizedBox(height: 8),
+              CustomTextField(
+                key: const ValueKey('payroll_deduction_field'),
+                controller: _deduction,
+                label: 'Total Potongan (Rp)',
+                keyboardType: TextInputType.number,
+              ),
+              const SizedBox(height: 8),
+              AnimatedBuilder(
+                animation: Listenable.merge([
+                  _baseSalary,
+                  _incentive,
+                  _deduction,
+                ]),
+                builder: (context, _) {
+                  final net =
+                      (double.tryParse(_baseSalary.text) ?? 0) +
+                      (showIncentive
+                          ? (double.tryParse(_incentive.text) ?? 0)
+                          : 0) -
+                      (double.tryParse(_deduction.text) ?? 0);
+                  return Text(
+                    'Gaji bersih: ${CurrencyFormatter.formatIdr(net)}',
+                    style: TextStyle(
+                      color: palette.primary,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  );
+                },
+              ),
+              const SizedBox(height: 8),
+              CustomTextField(
+                key: const ValueKey('payroll_notes_field'),
+                controller: _notes,
+                label: 'Catatan (Opsional)',
+                maxLines: 2,
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _submitting ? null : () => Navigator.of(context).pop(),
+          child: const Text('Batal'),
+        ),
+        ElevatedButton(
+          key: const ValueKey('payroll_generate_submit'),
+          onPressed: _submitting || _loading ? null : _submit,
+          child: Text(_submitting ? 'Menyimpan...' : 'Simpan Draf Gaji'),
+        ),
+      ],
     );
   }
 }

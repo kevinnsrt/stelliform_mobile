@@ -1,6 +1,7 @@
 import '../../../../app/utils/currency_formatter.dart';
 import '../../../../app/utils/date_formatter.dart';
 import '../cashier_models.dart';
+import '../../../scm/data/pengiriman_model.dart';
 
 /// Itemized POS receipt line mapping backend `detail_transaksi`.
 class TransactionItemModel {
@@ -149,6 +150,7 @@ class TransactionModel {
     this.teleponPelanggan,
     this.alamatPelanggan,
     this.detailCount,
+    this.pengiriman,
     this.items = const [],
   });
 
@@ -206,6 +208,8 @@ class TransactionModel {
   /// Itemized lines (`items` / `detail`).
   final List<TransactionItemModel> items;
 
+  final PengirimanModel? pengiriman;
+
   /// Merchandise subtotal computed from [items] when loaded, otherwise derived from [totalPembayaran].
   double get subtotal {
     if (items.isNotEmpty) {
@@ -259,6 +263,7 @@ class TransactionModel {
 
     final total = _parseDouble(json['total_pembayaran']);
     final rawDetailCount = json['detail_count'] ?? json['total_item'];
+    final rawDelivery = json['pengiriman'];
 
     return TransactionModel(
       idTransaksi: (json['id_transaksi'] ?? json['id'] ?? '').toString(),
@@ -295,6 +300,9 @@ class TransactionModel {
           'Kasir',
       detailCount: (rawDetailCount as num?)?.toInt() ?? parsedItems.length,
       items: parsedItems,
+      pengiriman: rawDelivery is Map<String, dynamic>
+          ? PengirimanModel.fromJson(rawDelivery)
+          : null,
     );
   }
 
@@ -355,6 +363,7 @@ class TransactionModel {
       namaKasir: receipt.cashierName,
       detailCount: mappedItems.length,
       items: mappedItems,
+      pengiriman: receipt.pengiriman,
     );
   }
 
@@ -418,6 +427,7 @@ class TransactionModel {
       deliveryAddress: alamatPelanggan,
       bankName: referensiPembayaran,
       notes: catatan,
+      pengiriman: pengiriman,
     );
   }
 
@@ -448,6 +458,7 @@ class TransactionModel {
           detailCount ??
           (resolvedItems.isNotEmpty ? resolvedItems.length : this.detailCount),
       items: resolvedItems,
+      pengiriman: pengiriman,
     );
   }
 

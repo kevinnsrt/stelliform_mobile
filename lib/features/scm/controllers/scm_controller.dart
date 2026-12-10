@@ -74,6 +74,10 @@ class ScmController extends ChangeNotifier {
     bool includeInventory = true,
     bool includeOpname = true,
     bool includeDeliveries = true,
+    bool driverQueue = false,
+    String? deliverySearch,
+    String? deliveryStatus,
+    int? driverId,
   }) async {
     if (!_repository.enableRemoteSync) return;
     _isLoading = true;
@@ -89,7 +93,12 @@ class ScmController extends ChangeNotifier {
         await _repository.fetchOpnameHistory();
       }
       if (includeDeliveries) {
-        await _repository.fetchDeliveryTasks();
+        await _repository.fetchDeliveryTasks(
+          driverQueue: driverQueue,
+          status: deliveryStatus,
+          driverId: driverId,
+          search: deliverySearch,
+        );
       }
     } on ApiException catch (error) {
       _lastException = error;
@@ -118,6 +127,25 @@ class ScmController extends ChangeNotifier {
     return created.suratJalanNumber;
   }
 
+  /// Claims [orderId] for the signed-in warehouse user by assigning the
+  /// delivery to their own user ID (`driver_id == currentUser.id`).
+  ///
+  /// This is the single-tap "Ambil" action that replaced the manual driver
+  /// assignment form. The caller is responsible for refreshing the delivery
+  /// list afterwards so the newest backend state is shown.
+  Future<bool> claimDelivery({
+    required String orderId,
+    required int driverId,
+    required String driverName,
+  }) {
+    return assignFleet(
+      orderId: orderId,
+      driverName: driverName,
+      vehiclePlate: 'Armada Gudang',
+      driverId: driverId,
+    );
+  }
+
   /// Assigns driver and fleet plate (plus optional shipping cost) to a delivery order.
   Future<bool> assignFleet({
     required String orderId,
@@ -125,6 +153,8 @@ class ScmController extends ChangeNotifier {
     required String vehiclePlate,
     DeliveryStatus? nextStatus,
     double? shippingCost,
+    int? driverId,
+    double? incentiveAmount,
   }) async {
     _isSubmitting = true;
     _errorMessage = null;
@@ -138,6 +168,8 @@ class ScmController extends ChangeNotifier {
         vehiclePlate: vehiclePlate,
         nextStatus: nextStatus,
         shippingCost: shippingCost,
+        driverId: driverId,
+        incentiveAmount: incentiveAmount,
       );
       return true;
     } on ApiException catch (error) {

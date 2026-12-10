@@ -7,13 +7,15 @@ import 'package:stelliform_mobile/app/config/app_colors.dart';
 enum DeliveryStatus {
   pending,
   inTransit,
-  delivered;
+  delivered,
+  failed;
 
   /// Canonical status badge label.
   String get label => switch (this) {
     DeliveryStatus.pending => 'Pending',
     DeliveryStatus.inTransit => 'In Transit',
     DeliveryStatus.delivered => 'Delivered',
+    DeliveryStatus.failed => 'Failed',
   };
 
   /// Indonesian operational description for warehouse and driver teams.
@@ -21,6 +23,7 @@ enum DeliveryStatus {
     DeliveryStatus.pending => 'Menunggu Muat',
     DeliveryStatus.inTransit => 'Dalam Pengiriman',
     DeliveryStatus.delivered => 'Terkirim (POD Selesai)',
+    DeliveryStatus.failed => 'Gagal',
   };
 
   /// Backend `status_barang` value matching this lifecycle stage.
@@ -28,6 +31,14 @@ enum DeliveryStatus {
     DeliveryStatus.pending => 'MENUNGGU_DIANTAR',
     DeliveryStatus.inTransit => 'MENUNGGU_DIANTAR',
     DeliveryStatus.delivered => 'SUDAH_DIANTAR',
+    DeliveryStatus.failed => 'GAGAL',
+  };
+
+  String get deliveryApiStatus => switch (this) {
+    DeliveryStatus.pending => 'MENUNGGU_KURIR',
+    DeliveryStatus.inTransit => 'DALAM_PERJALANAN',
+    DeliveryStatus.delivered => 'DELIVERED',
+    DeliveryStatus.failed => 'GAGAL',
   };
 
   /// Semantic status color.
@@ -35,6 +46,7 @@ enum DeliveryStatus {
     DeliveryStatus.pending => AppColors.info,
     DeliveryStatus.inTransit => AppColors.warning,
     DeliveryStatus.delivered => AppColors.success,
+    DeliveryStatus.failed => AppColors.danger,
   };
 
   /// Soft translucent background color compatible with both Light & Dark themes.
@@ -45,8 +57,12 @@ enum DeliveryStatus {
     DeliveryStatus.pending => Icons.inventory_rounded,
     DeliveryStatus.inTransit => Icons.local_shipping_rounded,
     DeliveryStatus.delivered => Icons.verified_rounded,
+    DeliveryStatus.failed => Icons.error_outline_rounded,
   };
 }
+
+double _scmDouble(dynamic value) =>
+    value is num ? value.toDouble() : double.tryParse('$value') ?? 0;
 
 /// Compact material line item printed on a Surat Jalan delivery order.
 class DeliveryLineItem {
@@ -120,10 +136,23 @@ class DeliveryOrder {
     this.proofPhotoBytes,
     this.proofPhotoName,
     this.signatureBytes,
+    this.idPengiriman,
+    this.driverId,
+    this.assignedBy,
+    this.incentiveAmount = 0,
+    this.proofPhotoPath,
+    this.signaturePath,
   });
 
   /// Internal delivery order ID.
   final String id;
+
+  final int? idPengiriman;
+  final int? driverId;
+  final int? assignedBy;
+  final double incentiveAmount;
+  final String? proofPhotoPath;
+  final String? signaturePath;
 
   /// Backend database `id_transaksi`, if synced from REST API.
   final int? transactionId;
@@ -190,6 +219,66 @@ class DeliveryOrder {
 
   /// Hydrates a [DeliveryOrder] from Laravel `GET /kasir/tugas-antar` item JSON.
   factory DeliveryOrder.fromBackendJson(Map<String, dynamic> json) {
+    if (json['id_pengiriman'] != null) {
+      final transaksi = json['transaksi'] as Map<String, dynamic>?;
+      final pelanggan = transaksi?['pelanggan'] as Map<String, dynamic>?;
+      final driver = json['driver'] as Map<String, dynamic>?;
+      final rawDetails = transaksi?['detail'] ?? transaksi?['detail_transaksi'];
+      final items = rawDetails is List
+          ? rawDetails
+                .whereType<Map<String, dynamic>>()
+                .map(DeliveryLineItem.fromBackendJson)
+                .toList(growable: false)
+          : const <DeliveryLineItem>[];
+      final status = switch ((json['status'] ?? '').toString().toUpperCase()) {
+        'DALAM_PERJALANAN' => DeliveryStatus.inTransit,
+        'DELIVERED' => DeliveryStatus.delivered,
+        'GAGAL' => DeliveryStatus.failed,
+        _ => DeliveryStatus.pending,
+      };
+      final id = (json['id_pengiriman'] as num).toInt();
+      return DeliveryOrder(
+        id: id.toString(),
+        idPengiriman: id,
+        transactionId:
+            (json['id_transaksi'] as num?)?.toInt() ??
+            (transaksi?['id_transaksi'] as num?)?.toInt(),
+        driverId: (json['driver_id'] as num?)?.toInt(),
+        assignedBy: (json['assigned_by'] as num?)?.toInt(),
+        suratJalanNumber: (json['nomor_pengiriman'] ?? 'DLV-$id').toString(),
+        invoiceNumber: (transaksi?['nomor_struk'] ?? '').toString(),
+        customerName:
+            (json['nama_penerima'] ??
+                    pelanggan?['nama_pelanggan'] ??
+                    'Penerima')
+                .toString(),
+        customerPhone:
+            (json['telepon_penerima'] ?? pelanggan?['telepon'] ?? '-')
+                .toString(),
+        destinationAddress:
+            (json['alamat_tujuan'] ?? pelanggan?['alamat'] ?? '').toString(),
+        driverName: (driver?['name'] ?? 'Belum ditugaskan').toString(),
+        vehiclePlate: '-',
+        shippingCost: _scmDouble(json['biaya_angkut']),
+        incentiveAmount: _scmDouble(json['insentif_driver']),
+        status: status,
+        scheduledAt:
+            DateTime.tryParse(
+              (transaksi?['tanggal_transaksi'] ?? '').toString(),
+            ) ??
+            DateTime.now(),
+        dispatchedAt: DateTime.tryParse(
+          (json['waktu_berangkat'] ?? '').toString(),
+        ),
+        deliveredAt: DateTime.tryParse(
+          (json['waktu_selesai'] ?? '').toString(),
+        ),
+        proofPhotoPath: json['foto_pod']?.toString(),
+        signaturePath: json['ttd_penerima']?.toString(),
+        items: items,
+        notes: json['catatan']?.toString(),
+      );
+    }
     final txId = (json['id_transaksi'] as num?)?.toInt();
     final pelanggan = json['pelanggan'] as Map<String, dynamic>?;
     final rawDetails = json['detail'] as List? ?? const [];
@@ -250,6 +339,9 @@ class DeliveryOrder {
     Uint8List? signatureBytes,
     bool clearProofPhoto = false,
     bool clearSignature = false,
+    int? driverId,
+    int? assignedBy,
+    double? incentiveAmount,
   }) {
     return DeliveryOrder(
       id: id,
@@ -278,6 +370,12 @@ class DeliveryOrder {
       signatureBytes: clearSignature
           ? null
           : (signatureBytes ?? this.signatureBytes),
+      idPengiriman: idPengiriman,
+      driverId: driverId ?? this.driverId,
+      assignedBy: assignedBy ?? this.assignedBy,
+      incentiveAmount: incentiveAmount ?? this.incentiveAmount,
+      proofPhotoPath: proofPhotoPath,
+      signaturePath: signaturePath,
     );
   }
 }

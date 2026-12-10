@@ -133,14 +133,25 @@ class ScmRepository {
       _cashierRepository.fetchProducts();
 
   /// Fetches live pending/in-transit delivery orders from `GET /kasir/tugas-antar`.
-  Future<List<DeliveryOrder>> fetchDeliveryTasks() async {
+  Future<List<DeliveryOrder>> fetchDeliveryTasks({
+    bool driverQueue = false,
+    String? status,
+    int? driverId,
+    String? search,
+  }) async {
     if (!enableRemoteSync || _apiClient == null) {
       return getDeliveries();
     }
 
     final response = await _apiClient.get<Map<String, dynamic>>(
-      ApiEndpoints.deliveryTasks,
-      queryParameters: {'per_page': 50},
+      driverQueue ? ApiEndpoints.driverDeliveries : ApiEndpoints.deliveries,
+      queryParameters: {
+        'per_page': 50,
+        if (status != null && status.isNotEmpty) 'status': status,
+        if (!driverQueue && driverId != null) 'driver_id': driverId,
+        if (!driverQueue && search != null && search.trim().isNotEmpty)
+          'search': search.trim(),
+      },
     );
     final rawList = ApiClient.unwrapList(response.data);
     final fetched = rawList
@@ -282,6 +293,8 @@ class ScmRepository {
     required String vehiclePlate,
     DeliveryStatus? nextStatus,
     double? shippingCost,
+    int? driverId,
+    double? incentiveAmount,
   }) async {
     final index = _deliveries.indexWhere((order) => order.id == orderId);
     if (index == -1) {
@@ -291,24 +304,27 @@ class ScmRepository {
 
     if (enableRemoteSync &&
         _apiClient != null &&
-        current.transactionId != null) {
-      await _apiClient.patch<Map<String, dynamic>>(
-        ApiEndpoints.updateShippingCost(current.transactionId!),
-        data: {'biaya_angkut': (shippingCost ?? current.shippingCost).round()},
-      );
-
-      if (nextStatus == DeliveryStatus.delivered) {
-        await _markAllDeliverableItemsRemote(
-          current,
-          statusBarang: 'SUDAH_DIANTAR',
-          catatan: 'Armada $driverName ($vehiclePlate) selesai mengantar.',
+        current.idPengiriman != null) {
+      if (driverId == null || driverId <= 0) {
+        throw const ApiException(
+          'Pilih akun driver yang valid.',
+          statusCode: 422,
         );
       }
+      await _apiClient.patch<Map<String, dynamic>>(
+        ApiEndpoints.assignDelivery(current.idPengiriman!),
+        data: {
+          'driver_id': driverId,
+          if (incentiveAmount != null) 'insentif_driver': incentiveAmount,
+        },
+      );
     }
 
     final updatedStatus = nextStatus ?? current.status;
     final updated = current.copyWith(
       driverName: driverName,
+      driverId: driverId,
+      incentiveAmount: incentiveAmount,
       vehiclePlate: vehiclePlate,
       shippingCost: shippingCost ?? current.shippingCost,
       status: updatedStatus,
@@ -336,13 +352,18 @@ class ScmRepository {
 
     if (enableRemoteSync &&
         _apiClient != null &&
-        current.transactionId != null &&
-        status == DeliveryStatus.delivered) {
-      await _markAllDeliverableItemsRemote(
-        current,
-        statusBarang: 'SUDAH_DIANTAR',
-        catatan: notes,
-      );
+        current.idPengiriman != null) {
+      if (current.status == DeliveryStatus.pending &&
+          status == DeliveryStatus.inTransit) {
+        await _apiClient.patch<Map<String, dynamic>>(
+          ApiEndpoints.deliveryDepart(current.idPengiriman!),
+        );
+      } else {
+        throw const ApiException(
+          'Perubahan status pengiriman tidak valid. Gunakan aksi berangkat atau unggah POD.',
+          statusCode: 422,
+        );
+      }
     }
 
     final now = DateTime.now();
@@ -381,42 +402,23 @@ class ScmRepository {
 
     if (enableRemoteSync &&
         _apiClient != null &&
-        current.transactionId != null) {
+        current.idPengiriman != null) {
       final formData = FormData.fromMap({
-        'receiver_name': cleanReceiver,
-        'status_barang': 'SUDAH_DIANTAR',
         if (cleanNotes != null && cleanNotes.isNotEmpty) 'catatan': cleanNotes,
-        'proof_photo': MultipartFile.fromBytes(
+        'foto_pod': MultipartFile.fromBytes(
           proofPhotoBytes,
           filename: proofPhotoName,
         ),
-        'signature_image': MultipartFile.fromBytes(
+        'ttd_penerima': MultipartFile.fromBytes(
           signatureBytes,
           filename: 'signature_${current.transactionId}.png',
         ),
       });
 
-      try {
-        await _apiClient.postMultipart<Map<String, dynamic>>(
-          ApiEndpoints.submitDeliveryPod(current.transactionId!),
-          formData: formData,
-        );
-      } on ApiException catch (error) {
-        // Fallback for backends without custom `/pod`: confirm delivery per item via
-        // `PATCH /kasir/pesanan/{id}/barang/{detailId}` while preserving real 4xx/5xx failures.
-        if (error.statusCode != 404) {
-          rethrow;
-        }
-        final combinedNote = [
-          'Diterima oleh $cleanReceiver',
-          if (cleanNotes != null && cleanNotes.isNotEmpty) cleanNotes,
-        ].join(' — ');
-        await _markAllDeliverableItemsRemote(
-          current,
-          statusBarang: 'SUDAH_DIANTAR',
-          catatan: combinedNote,
-        );
-      }
+      await _apiClient.postMultipart<Map<String, dynamic>>(
+        ApiEndpoints.deliveryPod(current.idPengiriman!),
+        formData: formData,
+      );
     }
 
     final now = DateTime.now();
@@ -432,30 +434,6 @@ class ScmRepository {
     );
     _deliveries[index] = updated;
     return updated;
-  }
-
-  Future<void> _markAllDeliverableItemsRemote(
-    DeliveryOrder order, {
-    required String statusBarang,
-    String? catatan,
-  }) async {
-    final txId = order.transactionId;
-    if (_apiClient == null || txId == null) return;
-
-    final deliverableItems = order.items
-        .where((item) => item.detailId != null && item.isDeliverable)
-        .toList(growable: false);
-
-    for (final item in deliverableItems) {
-      await _apiClient.patch<Map<String, dynamic>>(
-        ApiEndpoints.updateOrderItemStatus(txId, item.detailId!),
-        data: {
-          'status_barang': statusBarang,
-          if (catatan != null && catatan.trim().isNotEmpty)
-            'catatan': catatan.trim(),
-        },
-      );
-    }
   }
 
   /// Creates an opname session and submits physical count (`POST /gudang/opname` +

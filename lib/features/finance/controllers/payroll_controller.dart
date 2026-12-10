@@ -15,12 +15,18 @@ class PayrollController extends ChangeNotifier {
   int? _filterMonth;
   int? _filterYear;
   String? _filterStatus;
+  String? _selectedRoleFilter;
+  int _employeeMonth = DateTime.now().month;
+  int _employeeYear = DateTime.now().year;
+  List<PayrollEmployeeModel> _employees = const [];
+  List<String> _availableRoles = const [];
 
   bool _isLoading = false;
   bool _isSubmitting = false;
   bool _isMyHistoryLoading = false;
   String? _errorMessage;
   ApiException? _lastException;
+  IncentivePreviewModel? _incentivePreview;
   List<PayrollModel> _visiblePayrolls = const [];
 
   /// Active month filter (`1..12`), or `null` for all months.
@@ -47,6 +53,74 @@ class PayrollController extends ChangeNotifier {
   /// Latest structured [ApiException] for SnackBar presentation.
   ApiException? get lastException => _lastException;
 
+  IncentivePreviewModel? get incentivePreview => _incentivePreview;
+  String? get selectedRoleFilter => _selectedRoleFilter;
+  int get employeeMonth => _employeeMonth;
+  int get employeeYear => _employeeYear;
+  List<PayrollEmployeeModel> get employees => List.unmodifiable(_employees);
+  List<String> get availableRoles => List.unmodifiable(_availableRoles);
+
+  Future<void> fetchPayrollEmployees({String? search}) async {
+    _isLoading = true;
+    _errorMessage = null;
+    _lastException = null;
+    notifyListeners();
+    try {
+      final directory = await _repository.fetchPayrollEmployees(
+        role: _selectedRoleFilter,
+        bulan: _employeeMonth,
+        tahun: _employeeYear,
+        search: search,
+      );
+      _employees = directory.employees;
+      // Gabungkan role agar chip tidak hilang saat request difilter dan
+      // backend tidak mengirim ulang `available_roles`.
+      _availableRoles = <String>{
+        ..._availableRoles,
+        ...directory.availableRoles,
+      }.toList(growable: false);
+    } on ApiException catch (error) {
+      _lastException = error;
+      _errorMessage = error.detailedMessage;
+      _employees = const [];
+    } catch (_) {
+      _errorMessage = 'Gagal memuat daftar karyawan payroll.';
+      _employees = const [];
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> filterEmployees({String? role, int? month, int? year}) async {
+    _selectedRoleFilter = role;
+    if (month != null) _employeeMonth = month;
+    if (year != null) _employeeYear = year;
+    await fetchPayrollEmployees();
+  }
+
+  Future<IncentivePreviewModel?> previewIncentive({
+    required int userId,
+    required int month,
+    required int year,
+  }) async {
+    try {
+      _incentivePreview = await _repository.previewIncentive(
+        userId: userId,
+        month: month,
+        year: year,
+      );
+      _errorMessage = null;
+      notifyListeners();
+      return _incentivePreview;
+    } on ApiException catch (error) {
+      _lastException = error;
+      _errorMessage = error.detailedMessage;
+      notifyListeners();
+      return null;
+    }
+  }
+
   /// Currently loaded/filtered payroll slips for Finance & Owner.
   List<PayrollModel> get payrolls {
     if (_visiblePayrolls.isNotEmpty ||
@@ -64,9 +138,6 @@ class PayrollController extends ChangeNotifier {
 
   /// Default cached self-service payslip history.
   List<PayrollModel> get myPayrollHistory => _repository.getMyPayrollHistory();
-
-  /// Registered employee candidates for the "Buat Draf Gaji" dialog.
-  List<AuthUser> get employeeOptions => _repository.getEmployeeOptions();
 
   /// Total net payout (`gaji_bersih`) across currently displayed slips.
   double get totalPayrollAmount =>
@@ -91,7 +162,6 @@ class PayrollController extends ChangeNotifier {
     notifyListeners();
 
     try {
-      await _repository.fetchEmployeeOptions();
       _visiblePayrolls = await _repository.fetchPayrolls(
         month: _filterMonth,
         year: _filterYear,
@@ -115,6 +185,7 @@ class PayrollController extends ChangeNotifier {
     required int periodeTahun,
     required double gajiPokok,
     double totalPotongan = 0,
+    double? totalInsentif,
     String catatan = '',
     String? fallbackEmployeeName,
     String? fallbackRole,
@@ -124,8 +195,11 @@ class PayrollController extends ChangeNotifier {
       notifyListeners();
       return null;
     }
-    if (gajiPokok < 0 || totalPotongan < 0) {
-      _errorMessage = 'Nominal gaji pokok dan potongan tidak boleh negatif.';
+    if (gajiPokok < 0 ||
+        totalPotongan < 0 ||
+        (totalInsentif != null && totalInsentif < 0)) {
+      _errorMessage =
+          'Nominal gaji, insentif, dan potongan tidak boleh negatif.';
       notifyListeners();
       return null;
     }
@@ -142,6 +216,7 @@ class PayrollController extends ChangeNotifier {
         periodeTahun: periodeTahun,
         gajiPokok: gajiPokok,
         totalPotongan: totalPotongan,
+        totalInsentif: totalInsentif,
         catatan: catatan,
         fallbackEmployeeName: fallbackEmployeeName,
         fallbackRole: fallbackRole,

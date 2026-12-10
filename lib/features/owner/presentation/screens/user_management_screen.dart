@@ -254,34 +254,6 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
             ),
             const SizedBox(height: 12),
           ],
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: palette.infoSoft,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: palette.info.withValues(alpha: 0.3)),
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  Icons.admin_panel_settings_rounded,
-                  color: palette.info,
-                  size: 20,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    'Total ${users.length} akun terdaftar (${users.where((u) => u.isActive).length} aktif). Perubahan role langsung berlaku pada middleware GoRouter.',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: palette.textPrimary,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
           const SizedBox(height: 12),
           ...users.map((user) {
             final isSelf = currentUser?.id == user.id;

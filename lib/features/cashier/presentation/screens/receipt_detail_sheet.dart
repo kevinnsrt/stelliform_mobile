@@ -5,6 +5,7 @@ import 'package:stelliform_mobile/app/utils/currency_formatter.dart';
 import 'package:stelliform_mobile/app/utils/date_formatter.dart';
 import 'package:stelliform_mobile/core/network/feature_flags.dart';
 import 'package:stelliform_mobile/features/cashier/data/models/transaction_model.dart';
+import 'package:stelliform_mobile/features/scm/data/pengiriman_model.dart';
 
 /// Opens an interactive, scrollable receipt detail modal bottom sheet for [transaction].
 ///
@@ -200,6 +201,10 @@ class _ReceiptDetailSheetState extends State<ReceiptDetailSheet> {
                 Divider(height: 1, color: palette.border),
                 const SizedBox(height: 14),
                 _PaymentSummarySection(transaction: _transaction),
+                if (_transaction.pengiriman != null) ...[
+                  const SizedBox(height: 12),
+                  _DeliverySummarySection(delivery: _transaction.pengiriman!),
+                ],
                 if (_transaction.catatan != null &&
                     _transaction.catatan!.isNotEmpty) ...[
                   const SizedBox(height: 12),
@@ -266,6 +271,48 @@ class _ReceiptDetailSheetState extends State<ReceiptDetailSheet> {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _DeliverySummarySection extends StatelessWidget {
+  const _DeliverySummarySection({required this.delivery});
+
+  final PengirimanModel delivery;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppColors.of(context);
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: palette.surfaceMuted,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: palette.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Informasi Pengiriman',
+            style: TextStyle(
+              fontWeight: FontWeight.w700,
+              color: palette.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 8),
+          _MetaRow(label: 'Nomor Pengiriman', value: delivery.nomorPengiriman),
+          const SizedBox(height: 5),
+          _MetaRow(label: 'Status', value: delivery.status),
+          const SizedBox(height: 5),
+          _MetaRow(label: 'Alamat Tujuan', value: delivery.alamatTujuan),
+          const SizedBox(height: 5),
+          _MetaRow(
+            label: 'Biaya Angkut',
+            value: CurrencyFormatter.formatIdr(delivery.biayaAngkut),
+          ),
+        ],
       ),
     );
   }

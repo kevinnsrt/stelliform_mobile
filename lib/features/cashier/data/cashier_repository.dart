@@ -633,12 +633,21 @@ class CashierRepository {
             receipt.bankName != null)
           'referensi_pembayaran': 'Bank ${receipt.bankName}',
         if (customerId != null) 'id_pelanggan': customerId,
+        if (needsDelivery) ...{
+          'requires_delivery': true,
+          'biaya_angkut': receipt.deliveryFee,
+          'nama_penerima': receipt.customerName,
+          if (receipt.customerPhone != null)
+            'telepon_penerima': receipt.customerPhone,
+          if (receipt.deliveryAddress != null)
+            'alamat_tujuan': receipt.deliveryAddress,
+        },
         if (receipt.notes != null && receipt.notes!.trim().isNotEmpty)
           'catatan': receipt.notes!.trim(),
       };
 
       final response = await _apiClient.post<Map<String, dynamic>>(
-        ApiEndpoints.orders,
+        ApiEndpoints.checkoutTransaction,
         data: payload,
       );
 

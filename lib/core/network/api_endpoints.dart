@@ -27,9 +27,15 @@ abstract final class ApiEndpoints {
       '/kasir/pelanggan/$customerId/riwayat';
 
   static const String orders = '/kasir/pesanan';
+  static const String checkoutTransaction = '/kasir/transaksi';
   static String orderById(int orderId) => '/kasir/pesanan/$orderId';
   static String orderReceipt(int orderId) => '/kasir/pesanan/$orderId/struk';
   static const String deliveryTasks = '/kasir/tugas-antar';
+  static const String deliveries = '/pengiriman';
+  static const String driverDeliveries = '/driver/pengiriman';
+  static String assignDelivery(int id) => '/gudang/pengiriman/$id/assign';
+  static String deliveryDepart(int id) => '/driver/pengiriman/$id/berangkat';
+  static String deliveryPod(int id) => '/driver/pengiriman/$id/pod';
   static String updateOrderItemStatus(int orderId, int detailId) =>
       '/kasir/pesanan/$orderId/barang/$detailId';
   static String updateShippingCost(int orderId) =>
@@ -103,7 +109,10 @@ abstract final class ApiEndpoints {
 
   // 10b. Payroll (Penggajian)
   static const String financePayroll = '/finance/payroll';
+  static const String payrollEmployees = '/finance/payroll/karyawan';
   static const String financePayrollGenerate = '/finance/payroll/generate';
+  static const String payrollIncentivePreview =
+      '/finance/payroll/preview-insentif';
   static String financePayrollById(int id) => '/finance/payroll/$id';
   static String financePayrollPay(int id) => '/finance/payroll/$id/bayar';
   static const String userPayrollHistory = '/user/payroll/history';

@@ -13,7 +13,6 @@ import 'package:stelliform_mobile/features/cashier/data/cashier_models.dart';
 import 'package:stelliform_mobile/features/cashier/presentation/screens/pos_checkout_screen.dart';
 import 'package:stelliform_mobile/features/cashier/presentation/screens/receipt_list_screen.dart';
 import 'package:stelliform_mobile/features/cashier/presentation/screens/receipt_screen.dart';
-import 'package:stelliform_mobile/features/driver/presentation/screens/driver_payroll_history_screen.dart';
 import 'package:stelliform_mobile/features/finance/presentation/screens/expense_form_screen.dart';
 import 'package:stelliform_mobile/features/finance/presentation/screens/finance_procurement_screen.dart';
 import 'package:stelliform_mobile/features/finance/presentation/screens/payroll_screen.dart';
@@ -24,7 +23,6 @@ import 'package:stelliform_mobile/features/owner/presentation/screens/owner_proc
 import 'package:stelliform_mobile/features/owner/presentation/screens/supplier_management_screen.dart';
 import 'package:stelliform_mobile/features/owner/presentation/screens/user_management_screen.dart';
 import 'package:stelliform_mobile/features/scm/presentation/screens/delivery_dispatch_screen.dart';
-import 'package:stelliform_mobile/features/scm/presentation/screens/driver_pod_screen.dart';
 import 'package:stelliform_mobile/features/scm/presentation/screens/procurement_screen.dart';
 import 'package:stelliform_mobile/features/scm/presentation/screens/stock_opname_screen.dart';
 
@@ -43,7 +41,6 @@ abstract final class AppRoutes {
   // SCM & Logistics module
   static const String stockOpname = '/scm/stock-opname';
   static const String deliveryDispatch = '/scm/delivery-dispatch';
-  static const String driverPod = '/scm/driver-pod';
   static const String procurement = '/scm/procurement';
 
   // Finance module
@@ -137,15 +134,9 @@ abstract final class RbacGuard {
     ),
     ErpRouteDestination(
       path: AppRoutes.deliveryDispatch,
-      title: 'Dispatch Armada',
+      title: 'Pengantaran & POD Gudang',
       groupLabel: 'SCM & Logistik',
       icon: Icons.departure_board_rounded,
-    ),
-    ErpRouteDestination(
-      path: AppRoutes.driverPod,
-      title: 'Kurir & Bukti POD',
-      groupLabel: 'SCM & Logistik',
-      icon: Icons.local_shipping_rounded,
     ),
     ErpRouteDestination(
       path: AppRoutes.procurement,
@@ -196,11 +187,9 @@ abstract final class RbacGuard {
     UserRole.staffGudang: {
       AppRoutes.stockOpname,
       AppRoutes.deliveryDispatch,
-      AppRoutes.driverPod,
       AppRoutes.procurement,
       AppRoutes.myPayrollHistory,
     },
-    UserRole.kurir: {AppRoutes.driverPod, AppRoutes.myPayrollHistory},
     UserRole.finance: {
       AppRoutes.expenseForm,
       AppRoutes.payroll,
@@ -219,7 +208,6 @@ abstract final class RbacGuard {
       AppRoutes.receiptHistory,
       AppRoutes.stockOpname,
       AppRoutes.deliveryDispatch,
-      AppRoutes.driverPod,
       AppRoutes.procurement,
       AppRoutes.expenseForm,
       AppRoutes.payroll,
@@ -359,11 +347,7 @@ abstract final class AppRouter {
           name: 'delivery_dispatch',
           builder: (context, state) => const DeliveryDispatchScreen(),
         ),
-        GoRoute(
-          path: AppRoutes.driverPod,
-          name: 'driver_pod',
-          builder: (context, state) => const DriverPodScreen(),
-        ),
+
         GoRoute(
           path: AppRoutes.procurement,
           name: 'procurement',
@@ -378,11 +362,6 @@ abstract final class AppRouter {
           path: AppRoutes.payroll,
           name: 'payroll',
           builder: (context, state) => const PayrollScreen(),
-        ),
-        GoRoute(
-          path: AppRoutes.myPayrollHistory,
-          name: 'my_payroll_history',
-          builder: (context, state) => const DriverPayrollHistoryScreen(),
         ),
         GoRoute(
           path: AppRoutes.pnlReport,

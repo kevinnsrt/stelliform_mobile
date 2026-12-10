@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:stelliform_mobile/app/config/app_colors.dart';
+import 'package:stelliform_mobile/features/scm/data/pengiriman_model.dart';
 
 /// Payroll slip workflow states synchronized with Laravel backend.
 enum PayrollStatus {
@@ -71,14 +72,19 @@ class PayrollIncentiveItem {
     final title =
         (json['keterangan'] ??
                 json['deskripsi'] ??
+                json['nomor_pengiriman'] ??
                 json['nomor_struk'] ??
                 json['judul'] ??
                 'Insentif Pengantaran #${json['id_transaksi'] ?? json['id'] ?? ''}')
             .toString()
             .trim();
-    final dateText = (json['tanggal'] ?? json['tanggal_pengantaran'] ?? '')
-        .toString()
-        .trim();
+    final dateText =
+        (json['tanggal'] ??
+                json['tanggal_pengantaran'] ??
+                json['waktu_selesai'] ??
+                '')
+            .toString()
+            .trim();
     final customer = (json['pelanggan'] ?? json['nama_pelanggan'] ?? '')
         .toString()
         .trim();
@@ -91,7 +97,8 @@ class PayrollIncentiveItem {
       title: title.isEmpty ? 'Komisi Pengantaran' : title,
       subtitle: subtitleParts.isEmpty ? null : subtitleParts.join(' • '),
       amount: _parseDouble(
-        json['nominal'] ??
+        json['insentif_driver'] ??
+            json['nominal'] ??
             json['jumlah_insentif'] ??
             json['insentif'] ??
             json['komisi'] ??
@@ -121,6 +128,7 @@ class PayrollModel {
     this.tanggalDibayar,
     this.catatan,
     this.incentiveDetails = const [],
+    this.riwayatDelivery = const [],
   });
 
   /// Database primary key `id`.
@@ -167,6 +175,8 @@ class PayrollModel {
 
   /// Itemized delivery commissions hydrated from `GET /finance/payroll/{id}`.
   final List<PayrollIncentiveItem> incentiveDetails;
+
+  final List<PengirimanModel> riwayatDelivery;
 
   /// Whether salary payout has completed.
   bool get isPaid => status == PayrollStatus.dibayar;
@@ -235,6 +245,19 @@ class PayrollModel {
               .whereType<Map<String, dynamic>>()
               .map(PayrollIncentiveItem.fromJson)
               .toList(growable: false);
+    final rawDeliveries = json['riwayat_delivery'];
+    final deliveries = rawDeliveries is List
+        ? rawDeliveries
+              .whereType<Map<String, dynamic>>()
+              .map(PengirimanModel.fromJson)
+              .toList(growable: false)
+        : const <PengirimanModel>[];
+    final deliveryDetails = rawDeliveries is List
+        ? rawDeliveries
+              .whereType<Map<String, dynamic>>()
+              .map(PayrollIncentiveItem.fromJson)
+              .toList(growable: false)
+        : parsedDetails;
 
     final rawSlip = (json['nomor_slip'] ?? '').toString().trim();
     final fallbackSlip =
@@ -269,7 +292,10 @@ class PayrollModel {
         (json['tanggal_dibayar'] ?? '').toString(),
       ),
       catatan: _firstNonEmpty([json['catatan']]),
-      incentiveDetails: parsedDetails,
+      incentiveDetails: deliveryDetails.isNotEmpty
+          ? deliveryDetails
+          : parsedDetails,
+      riwayatDelivery: deliveries,
     );
   }
 
@@ -295,8 +321,131 @@ class PayrollModel {
       tanggalDibayar: tanggalDibayar ?? this.tanggalDibayar,
       catatan: catatan,
       incentiveDetails: incentiveDetails ?? this.incentiveDetails,
+      riwayatDelivery: riwayatDelivery,
     );
   }
+}
+
+/// Finance preview of completed trips and their calculated incentive total.
+class IncentivePreviewModel {
+  const IncentivePreviewModel({
+    required this.jumlahTrip,
+    required this.totalInsentif,
+    required this.deliveries,
+  });
+
+  final int jumlahTrip;
+  final double totalInsentif;
+  final List<PengirimanModel> deliveries;
+
+  factory IncentivePreviewModel.fromJson(Map<String, dynamic> json) {
+    final raw = json['riwayat_delivery'];
+    return IncentivePreviewModel(
+      jumlahTrip: _parseInt(json['jumlah_trip'] ?? json['jumlah_pengantaran']),
+      totalInsentif: _parseDouble(json['total_insentif']),
+      deliveries: raw is List
+          ? raw
+                .whereType<Map<String, dynamic>>()
+                .map(PengirimanModel.fromJson)
+                .toList(growable: false)
+          : const [],
+    );
+  }
+}
+
+/// Employee directory row with payroll and delivery totals for a selected period.
+class PayrollEmployeeModel {
+  const PayrollEmployeeModel({
+    required this.id,
+    required this.name,
+    required this.email,
+    required this.phone,
+    required this.role,
+    required this.gajiPokok,
+    required this.jumlahPengantaran,
+    required this.totalInsentif,
+    required this.statusPenggajian,
+    this.payroll,
+  });
+
+  final int id;
+  final String name;
+  final String email;
+  final String? phone;
+  final String role;
+  final double gajiPokok;
+  final int jumlahPengantaran;
+  final double totalInsentif;
+  final String statusPenggajian;
+  final PayrollModel? payroll;
+
+  factory PayrollEmployeeModel.fromJson(Map<String, dynamic> json) {
+    final rawPayroll = json['payroll'] ?? json['slip'];
+    final id = _parseInt(
+      _firstNonNull([
+        json['id'],
+        json['id_user'],
+        json['user_id'],
+        json['id_pengguna'],
+      ]),
+    );
+    final name =
+        _firstNonEmpty([
+          json['name'],
+          json['nama'],
+          json['nama_lengkap'],
+          json['nama_user'],
+        ]) ??
+        'Karyawan #$id';
+    final role = _roleText(
+      _firstNonNull([
+        json['role'],
+        json['role_name'],
+        json['jabatan'],
+        json['peran'],
+      ]),
+    );
+
+    return PayrollEmployeeModel(
+      id: id,
+      name: name,
+      email: _firstNonEmpty([json['email'], json['email_user']]) ?? '',
+      phone: _firstNonEmpty([json['phone'], json['telepon']]),
+      role: role,
+      gajiPokok: _parseDouble(json['gaji_pokok'] ?? json['gajiPokok']),
+      jumlahPengantaran: _parseInt(
+        _firstNonNull([
+          json['jumlah_pengantaran'],
+          json['jumlah_aktivitas'],
+          json['jumlah_trip'],
+        ]),
+      ),
+      totalInsentif: _parseDouble(
+        _firstNonNull([
+          json['total_insentif'],
+          json['insentif'],
+          json['total_insentif_pengantaran'],
+        ]),
+      ),
+      statusPenggajian:
+          _firstNonEmpty([json['status_penggajian'], json['status']]) ??
+          'BELUM_DIPROSES',
+      payroll: rawPayroll is Map<String, dynamic>
+          ? PayrollModel.fromJson(rawPayroll)
+          : null,
+    );
+  }
+}
+
+/// Employee directory and the distinct roles available in the users table.
+class PayrollEmployeeDirectory {
+  const PayrollEmployeeDirectory({
+    required this.availableRoles,
+    required this.employees,
+  });
+
+  final List<String> availableRoles;
+  final List<PayrollEmployeeModel> employees;
 }
 
 double _parseDouble(dynamic value, {double fallback = 0}) {
@@ -319,4 +468,19 @@ String? _firstNonEmpty(List<dynamic> candidates) {
     if (text.isNotEmpty) return text;
   }
   return null;
+}
+
+dynamic _firstNonNull(List<dynamic> candidates) {
+  for (final candidate in candidates) {
+    if (candidate != null) return candidate;
+  }
+  return null;
+}
+
+String _roleText(dynamic value) {
+  if (value is Map) {
+    final nested = value['value'] ?? value['name'] ?? value['role'];
+    return (nested ?? '').toString().trim().toUpperCase();
+  }
+  return (value ?? '').toString().trim().toUpperCase();
 }

@@ -282,73 +282,6 @@ class _PosCheckoutScreenState extends State<PosCheckoutScreen>
                 ),
               ),
               const SizedBox(height: 8),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    Text(
-                      'Satuan:',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: palette.textSecondary,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    ...ProductUnit.values.map((unit) {
-                      final isSelected = cashier.unitFilter == unit;
-                      return Padding(
-                        padding: const EdgeInsets.only(right: 6),
-                        child: _MinimalPillChip(
-                          label: unit.label,
-                          selected: isSelected,
-                          compact: true,
-                          onTap: () => cashier.toggleUnitFilter(unit),
-                        ),
-                      );
-                    }),
-                    if (!BackendFeatureFlags.optionalStockSyncSupported)
-                      InkWell(
-                        key: const ValueKey('locked_stock_sync_chip'),
-                        borderRadius: BorderRadius.circular(20),
-                        onTap: () =>
-                            BackendFeatureFlags.showUnsupportedFeedback(
-                              context,
-                            ),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: palette.surfaceMuted,
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(color: palette.border),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.lock_outline_rounded,
-                                size: 13,
-                                color: palette.textMuted,
-                              ),
-                              const SizedBox(width: 5),
-                              Text(
-                                'Sync Stok • Coming Soon',
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: palette.textMuted,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
             ],
           ),
         ),
@@ -412,6 +345,7 @@ class _PosCheckoutScreenState extends State<PosCheckoutScreen>
     final isDelivery = cashier.requiresDelivery;
 
     return ListView(
+      key: const ValueKey('pos_checkout_list'),
       padding: const EdgeInsets.all(16),
       children: [
         if (cashier.errorMessage != null && !cashier.isSubmitting) ...[

@@ -534,7 +534,7 @@ class CashierController extends ChangeNotifier {
       );
 
       final saved = await _repository.recordTransaction(draftReceipt);
-      final linkedOrderId = requiresDelivery
+      final linkedOrderId = requiresDelivery && saved.pengiriman == null
           ? onCreateDeliveryOrder?.call(saved)
           : null;
 
@@ -561,6 +561,7 @@ class CashierController extends ChangeNotifier {
               bankName: saved.bankName,
               tempoDueDate: saved.tempoDueDate,
               deliveryOrderId: saved.deliveryOrderId ?? linkedOrderId,
+              pengiriman: saved.pengiriman,
               notes: saved.notes,
             )
           : saved;

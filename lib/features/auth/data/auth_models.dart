@@ -46,7 +46,8 @@ enum UserRole {
   /// Concise description of this role's operational scope.
   String get description => switch (this) {
     UserRole.kasir => 'Transaksi POS kasir, pelanggan, & cetak struk',
-    UserRole.staffGudang => 'Stok opname material & penjadwalan muat armada',
+    UserRole.staffGudang =>
+      'Klaim pengiriman (Ambil), mulai antar, & upload POD',
     UserRole.kurir => 'Pengiriman pesanan, foto POD & tanda tangan digital',
     UserRole.finance => 'Rekap penjualan, laba kotor (HPP), & pengadaan',
     UserRole.owner => 'Analitik eksekutif, kontrol penuh & manajemen akun',
@@ -73,7 +74,7 @@ enum UserRole {
   /// Default landing route path after successful authentication.
   String get homeRoute => switch (this) {
     UserRole.kasir => '/cashier/pos',
-    UserRole.staffGudang => '/scm/stock-opname',
+    UserRole.staffGudang => '/scm/delivery-dispatch',
     UserRole.kurir => '/scm/driver-pod',
     UserRole.finance => '/finance/pnl-report',
     UserRole.owner => '/owner/dashboard',

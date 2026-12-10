@@ -12,92 +12,16 @@ class PayrollRepository {
     required AuthRepository authRepository,
     ApiClient? apiClient,
     this.enableRemoteSync = true,
-  }) : _authRepository = authRepository,
-       _apiClient = apiClient;
+  }) : _apiClient = apiClient;
 
-  final AuthRepository _authRepository;
   final ApiClient? _apiClient;
 
   /// Whether payroll reads and mutations call the remote Laravel REST API.
   final bool enableRemoteSync;
 
-  final List<PayrollModel> _payrolls = [
-    PayrollModel(
-      id: 1,
-      nomorSlip: 'PAY-202611-0001',
-      userId: 1,
-      namaKaryawan: 'Siti Rahayu',
-      roleKaryawan: 'KASIR',
-      periodeBulan: 11,
-      periodeTahun: 2026,
-      gajiPokok: 3800000,
-      totalInsentif: 350000,
-      totalPotongan: 0,
-      gajiBersih: 4150000,
-      status: PayrollStatus.dibayar,
-      tanggalDibayar: DateTime(2026, 11, 25, 10, 0),
-    ),
-    const PayrollModel(
-      id: 2,
-      nomorSlip: 'PAY-202611-0002',
-      userId: 2,
-      namaKaryawan: 'Budi Santoso',
-      roleKaryawan: 'GUDANG',
-      periodeBulan: 11,
-      periodeTahun: 2026,
-      gajiPokok: 3600000,
-      totalInsentif: 450000,
-      totalPotongan: 150000,
-      gajiBersih: 3900000,
-      status: PayrollStatus.verifikasiFinance,
-      catatan: 'Potongan kasbon operasional 150rb',
-    ),
-    const PayrollModel(
-      id: 3,
-      nomorSlip: 'PAY-202611-0003',
-      userId: 3,
-      namaKaryawan: 'Dedi Kurniawan',
-      roleKaryawan: 'DRIVER',
-      periodeBulan: 11,
-      periodeTahun: 2026,
-      gajiPokok: 3500000,
-      totalInsentif: 700000,
-      totalPotongan: 0,
-      gajiBersih: 4200000,
-      status: PayrollStatus.draft,
-      catatan: 'Termasuk bonus 18 pengantaran selesai POD',
-      incentiveDetails: [
-        PayrollIncentiveItem(
-          title: 'Pengantaran INV-20261126-001',
-          subtitle: 'CV. Karya Mandiri Kontraktor',
-          amount: 450000,
-        ),
-        PayrollIncentiveItem(
-          title: 'Pengantaran INV-20261125-019',
-          subtitle: 'Bapak Hendro Susilo',
-          amount: 250000,
-        ),
-      ],
-    ),
-    PayrollModel(
-      id: 4,
-      nomorSlip: 'PAY-202611-0004',
-      userId: 4,
-      namaKaryawan: 'Nadia Permata',
-      roleKaryawan: 'FINANCE',
-      periodeBulan: 11,
-      periodeTahun: 2026,
-      gajiPokok: 4500000,
-      totalInsentif: 200000,
-      totalPotongan: 0,
-      gajiBersih: 4700000,
-      status: PayrollStatus.dibayar,
-      tanggalDibayar: DateTime(2026, 11, 25, 10, 5),
-    ),
-  ];
+  final List<PayrollModel> _payrolls = [];
 
   List<PayrollModel> _myHistory = [];
-  List<AuthUser>? _cachedEmployees;
 
   /// Returns cached payroll slips ordered newest-first.
   List<PayrollModel> getPayrolls() => List.unmodifiable(_payrolls);
@@ -120,33 +44,60 @@ class PayrollRepository {
         return matching.reversed.toList(growable: false);
       }
     }
-    return [_payrolls[2]];
+    return const [];
   }
 
   /// Returns employee candidates for the "Buat Draf Gaji" dialog.
-  List<AuthUser> getEmployeeOptions() =>
-      _cachedEmployees ?? _authRepository.getRegisteredUsers();
-
-  /// Refreshes employee options from `/sistem/user` when permitted (e.g. Owner/Finance).
-  Future<List<AuthUser>> fetchEmployeeOptions() async {
+  Future<PayrollEmployeeDirectory> fetchPayrollEmployees({
+    String? role,
+    int? bulan,
+    int? tahun,
+    String? search,
+  }) async {
     if (!enableRemoteSync || _apiClient == null) {
-      return getEmployeeOptions();
+      return const PayrollEmployeeDirectory(availableRoles: [], employees: []);
     }
-    try {
-      final res = await _apiClient.get<Map<String, dynamic>>(
-        ApiEndpoints.users,
-        queryParameters: {'per_page': 100},
+    final response = await _apiClient.get<dynamic>(
+      ApiEndpoints.payrollEmployees,
+      queryParameters: {
+        if (role != null &&
+            role.trim().isNotEmpty &&
+            !{'SEMUA', 'ALL'}.contains(role.trim().toUpperCase()))
+          'role': role.trim(),
+        if (bulan != null) 'bulan': bulan,
+        if (tahun != null) 'tahun': tahun,
+        if (search != null && search.trim().isNotEmpty) 'search': search.trim(),
+      },
+    );
+
+    final payload = ApiClient.unwrapData(response.data);
+    final rawEmployees = _extractEmployeeList(payload);
+    final employees = rawEmployees
+        .whereType<Map<String, dynamic>>()
+        .map(PayrollEmployeeModel.fromJson)
+        .toList(growable: false);
+
+    final parsedRoles = _extractRoleList(
+      payload is Map<String, dynamic>
+          ? (payload['available_roles'] ??
+                payload['roles'] ??
+                payload['role_options'])
+          : null,
+    );
+    final availableRoles = parsedRoles.isNotEmpty
+        ? parsedRoles
+        : _deriveRolesFromEmployees(employees);
+
+    if (payload is! Map<String, dynamic> && payload is! List) {
+      throw const ApiException(
+        'Format respons daftar karyawan payroll tidak dikenali.',
       );
-      final list = ApiClient.unwrapList(
-        res.data,
-      ).map(AuthUser.fromJson).toList(growable: false);
-      if (list.isNotEmpty) {
-        _cachedEmployees = list;
-      }
-    } on ApiException {
-      // Non-Owner roles may lack /sistem/user permission; keep registered options silently.
     }
-    return getEmployeeOptions();
+
+    return PayrollEmployeeDirectory(
+      availableRoles: availableRoles,
+      employees: employees,
+    );
   }
 
   /// Fetches payroll list (`GET /api/v1/finance/payroll`) with optional filters.
@@ -186,6 +137,36 @@ class PayrollRepository {
     return parsed;
   }
 
+  /// Previews delivered-trip incentives using `/finance/payroll/preview-insentif`.
+  Future<IncentivePreviewModel> previewIncentive({
+    required int userId,
+    required int month,
+    required int year,
+  }) async {
+    if (!enableRemoteSync || _apiClient == null) {
+      final slips = getPayrolls().where(
+        (item) =>
+            item.userId == userId &&
+            item.periodeBulan == month &&
+            item.periodeTahun == year,
+      );
+      return IncentivePreviewModel(
+        jumlahTrip: 0,
+        totalInsentif: slips.isEmpty ? 0 : slips.first.totalInsentif,
+        deliveries: const [],
+      );
+    }
+    final response = await _apiClient.get<Map<String, dynamic>>(
+      ApiEndpoints.payrollIncentivePreview,
+      queryParameters: {'user_id': userId, 'bulan': month, 'tahun': year},
+    );
+    final data = ApiClient.unwrapData(response.data);
+    if (data is! Map<String, dynamic>) {
+      throw const ApiException('Pratinjau insentif tidak valid.');
+    }
+    return IncentivePreviewModel.fromJson(data);
+  }
+
   /// Generates a new draft payroll (`POST /api/v1/finance/payroll/generate`).
   Future<PayrollModel> generatePayroll({
     required int userId,
@@ -193,6 +174,7 @@ class PayrollRepository {
     required int periodeTahun,
     required double gajiPokok,
     double totalPotongan = 0,
+    double? totalInsentif,
     String catatan = '',
     String? fallbackEmployeeName,
     String? fallbackRole,
@@ -206,6 +188,7 @@ class PayrollRepository {
           'periode_tahun': periodeTahun,
           'gaji_pokok': gajiPokok,
           'total_potongan': totalPotongan,
+          if (totalInsentif != null) 'total_insentif': totalInsentif,
           if (catatan.trim().isNotEmpty) 'catatan': catatan.trim(),
         },
       );
@@ -231,9 +214,9 @@ class PayrollRepository {
       periodeBulan: periodeBulan,
       periodeTahun: periodeTahun,
       gajiPokok: gajiPokok,
-      totalInsentif: 0,
+      totalInsentif: totalInsentif ?? 0,
       totalPotongan: totalPotongan,
-      gajiBersih: gajiPokok - totalPotongan,
+      gajiBersih: gajiPokok + (totalInsentif ?? 0) - totalPotongan,
       status: PayrollStatus.draft,
       catatan: catatan.trim().isEmpty ? null : catatan.trim(),
     );
@@ -322,4 +305,79 @@ class PayrollRepository {
       _myHistory[idx] = model;
     }
   }
+}
+
+/// Extracts employee rows from common Laravel response shapes:
+/// `{data: [...]}`, `{karyawan: [...]}`, `{users: [...]}`, or nested maps.
+List<dynamic> _extractEmployeeList(dynamic payload, [int depth = 0]) {
+  if (depth > 4) return const [];
+  if (payload is List) return payload;
+  if (payload is Map) {
+    final found = <List<dynamic>>[];
+    for (final key in const [
+      'karyawan',
+      'users',
+      'employees',
+      'data',
+      'items',
+      'records',
+    ]) {
+      final value = payload[key];
+      if (value is List) {
+        found.add(value);
+      } else if (value is Map) {
+        final nested = _extractEmployeeList(value, depth + 1);
+        if (nested.isNotEmpty) found.add(nested);
+      }
+    }
+    for (final list in found) {
+      if (list.isNotEmpty) return list;
+    }
+    return found.isEmpty ? const [] : found.first;
+  }
+  return const [];
+}
+
+/// Normalizes role values returned as strings or `{value/name: ...}` objects.
+List<String> _extractRoleList(dynamic raw) {
+  final roles = <String>{};
+
+  void add(dynamic value) {
+    final text = _normalizeRole(value);
+    if (text.isNotEmpty) roles.add(text);
+  }
+
+  if (raw is List) {
+    for (final item in raw) {
+      add(item);
+    }
+  } else if (raw is Map) {
+    for (final value in raw.values) {
+      add(value);
+    }
+  } else {
+    add(raw);
+  }
+
+  return roles.toList(growable: false);
+}
+
+/// Fallback when backend does not send `available_roles`: read roles from rows.
+List<String> _deriveRolesFromEmployees(List<PayrollEmployeeModel> employees) {
+  final roles = <String>{};
+  for (final employee in employees) {
+    final role = _normalizeRole(employee.role);
+    if (role.isNotEmpty) roles.add(role);
+  }
+  final list = roles.toList(growable: false);
+  list.sort();
+  return list;
+}
+
+String _normalizeRole(dynamic value) {
+  if (value is Map) {
+    final nested = value['value'] ?? value['name'] ?? value['role'];
+    return (nested ?? '').toString().trim().toUpperCase();
+  }
+  return (value ?? '').toString().trim().toUpperCase();
 }

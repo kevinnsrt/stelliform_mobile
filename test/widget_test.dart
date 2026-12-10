@@ -98,14 +98,9 @@ void main() {
         isTrue,
       );
       expect(
-        RbacGuard.canAccess(UserRole.staffGudang, AppRoutes.driverPod),
-        isTrue,
-      );
-      expect(
         RbacGuard.canAccess(UserRole.staffGudang, AppRoutes.payroll),
         isFalse,
       );
-      expect(RbacGuard.canAccess(UserRole.kurir, AppRoutes.driverPod), isTrue);
       expect(
         RbacGuard.canAccess(UserRole.kurir, AppRoutes.posCheckout),
         isFalse,
@@ -147,7 +142,7 @@ void main() {
     });
 
     test(
-      'CashierController submits POST /kasir/pesanan and surfaces server stock error verbatim',
+      'CashierController submits POST /kasir/transaksi and surfaces server stock error verbatim',
       () async {
         final adapter = _MockDioAdapter((options, body) {
           expect(options.headers['Authorization'], 'Bearer test-jwt');
@@ -167,7 +162,8 @@ void main() {
               ],
             });
           }
-          if (options.path == ApiEndpoints.orders) {
+          if (options.path == ApiEndpoints.checkoutTransaction ||
+              options.path == ApiEndpoints.orders) {
             return _jsonResponse({
               'success': false,
               'message': 'Stok Semen Tiga Roda habis (tersedia 0, diminta 2).',
@@ -341,37 +337,46 @@ void main() {
               ],
             });
           }
-          if (options.path == ApiEndpoints.deliveryTasks) {
+          if (options.path == ApiEndpoints.deliveries) {
             return _jsonResponse({
               'success': true,
               'data': [
                 {
+                  'id_pengiriman': 55,
                   'id_transaksi': 77,
-                  'nomor_struk': 'INV-20261126-077',
-                  'tanggal_transaksi': '2026-11-26T10:00:00Z',
+                  'nomor_pengiriman': 'SJ-20261126-077',
+                  'nama_penerima': 'Pak Joko',
+                  'telepon_penerima': '0812345',
+                  'alamat_tujuan': 'Jl. Merdeka No. 9',
                   'biaya_angkut': 0,
-                  'status_pesanan': 'BERJALAN',
-                  'pelanggan': {
-                    'id_pelanggan': 5,
-                    'nama_pelanggan': 'Pak Joko',
-                    'telepon': '0812345',
-                    'alamat': 'Jl. Merdeka No. 9',
-                  },
-                  'detail': [
-                    {
-                      'id_detail': 901,
-                      'id_produk': 10,
-                      'nama_produk': 'Semen Gresik 50 Kg',
-                      'jumlah': 5,
-                      'status_barang': 'MENUNGGU_DIANTAR',
-                      'produk': {'satuan': 'sak'},
+                  'insentif_driver': 0,
+                  'status': 'MENUNGGU_KURIR',
+                  'transaksi': {
+                    'id_transaksi': 77,
+                    'nomor_struk': 'INV-20261126-077',
+                    'tanggal_transaksi': '2026-11-26T10:00:00Z',
+                    'pelanggan': {
+                      'id_pelanggan': 5,
+                      'nama_pelanggan': 'Pak Joko',
+                      'telepon': '0812345',
+                      'alamat': 'Jl. Merdeka No. 9',
                     },
-                  ],
+                    'detail': [
+                      {
+                        'id_detail': 901,
+                        'id_produk': 10,
+                        'nama_produk': 'Semen Gresik 50 Kg',
+                        'jumlah': 5,
+                        'status_barang': 'MENUNGGU_DIANTAR',
+                        'produk': {'satuan': 'sak'},
+                      },
+                    ],
+                  },
                 },
               ],
             });
           }
-          if (options.path == ApiEndpoints.submitDeliveryPod(77)) {
+          if (options.path == ApiEndpoints.deliveryPod(55)) {
             expect(options.data, isA<FormData>());
             return _jsonResponse({'success': true, 'data': {}});
           }
@@ -409,7 +414,7 @@ void main() {
           notes: 'Lengkap dan aman',
         );
         expect(updated.status, DeliveryStatus.delivered);
-        expect(adapter.requests.last.path, ApiEndpoints.submitDeliveryPod(77));
+        expect(adapter.requests.last.path, ApiEndpoints.deliveryPod(55));
       },
     );
   });
@@ -433,9 +438,7 @@ void main() {
       await _signInViaForm(tester, 'kasir@dobrakmandiri.id');
 
       expect(find.text('Kasir POS — TB. Dobrak Mandiri'), findsOneWidget);
-      for (final unit in ProductUnit.values) {
-        expect(find.text(unit.label), findsWidgets);
-      }
+      expect(find.textContaining(ProductUnit.sak.label), findsWidgets);
     },
   );
 
@@ -625,9 +628,63 @@ void main() {
       expect(find.byKey(const ValueKey('pod_signature_pad')), findsOneWidget);
       expect(find.text('Ambil Foto (Kamera)'), findsOneWidget);
 
-      await tester.tap(find.byKey(const ValueKey('pod_status_pending')));
+      // The seeded fleet starts with an in-transit order selected.
+      expect(find.text('Dalam Pengiriman'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'GUDANG login opens unified delivery screen with one-tap Ambil, berangkat, and POD',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(480, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(const DobrakMandiriApp(enableRemoteSync: false));
       await tester.pumpAndSettle();
-      expect(find.text('Menunggu Muat'), findsOneWidget);
+
+      await _signInViaForm(tester, 'gudang@dobrakmandiri.id');
+
+      expect(find.text('Pengantaran & POD Gudang'), findsWidgets);
+      expect(find.byKey(const ValueKey('delivery_driver_id')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('delivery_driver_filter')),
+        findsNothing,
+      );
+
+      final claim = find.byKey(const ValueKey('delivery_claim_DEL-002'));
+      await tester.scrollUntilVisible(
+        claim,
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(claim, findsOneWidget);
+      await tester.tap(claim);
+      await tester.pumpAndSettle();
+
+      final start = find.byKey(const ValueKey('delivery_start_DEL-002'));
+      await tester.scrollUntilVisible(
+        start,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(start, findsOneWidget);
+      await tester.tap(start);
+      await tester.pumpAndSettle();
+
+      final pod = find.byKey(const ValueKey('delivery_pod_DEL-002'));
+      await tester.scrollUntilVisible(
+        pod,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(pod, findsOneWidget);
+      await tester.tap(pod);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Upload Bukti Pengiriman'), findsOneWidget);
+      expect(find.byKey(const ValueKey('pod_submit_button')), findsOneWidget);
+      expect(find.byKey(const ValueKey('pod_signature_pad')), findsOneWidget);
     },
   );
 
@@ -687,7 +744,18 @@ void main() {
 
       await _signInViaForm(tester, 'kasir@dobrakmandiri.id');
 
-      final lockedChip = find.byKey(const ValueKey('locked_stock_sync_chip'));
+      final lockedChip = find.byKey(const ValueKey('locked_pos_auto_print'));
+      final checkoutScrollable = find
+          .descendant(
+            of: find.byKey(const ValueKey('pos_checkout_list')),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await tester.scrollUntilVisible(
+        lockedChip,
+        200,
+        scrollable: checkoutScrollable,
+      );
       expect(lockedChip, findsOneWidget);
 
       await tester.tap(lockedChip);
@@ -716,8 +784,17 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Penggajian Karyawan (Payroll)'), findsOneWidget);
-      expect(find.text('Siti Rahayu'), findsOneWidget);
-      expect(find.text('Rp 4.150.000'), findsOneWidget);
+      expect(
+        find.text('Belum ada slip gaji untuk filter ini.'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(const ValueKey('payroll_generate_fab')));
+      await tester.pumpAndSettle();
+      expect(find.text('Pilih karyawan'), findsOneWidget);
+      expect(find.text('Semua'), findsNWidgets(2));
+      expect(find.text('Kasir'), findsNothing);
+      expect(find.text('Driver'), findsNothing);
     },
   );
 
@@ -1515,7 +1592,7 @@ void main() {
   );
 
   testWidgets(
-    'PayrollScreen pay flow + PayrollDetailSheet & DriverPayrollHistoryScreen render without overflow on 360x800',
+    'PayrollScreen and DriverPayrollHistoryScreen render database-empty state without overflow on 360x800',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(360, 800);
       tester.view.devicePixelRatio = 1.0;
@@ -1529,19 +1606,12 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Riwayat Slip Gaji Saya'), findsOneWidget);
-      expect(find.text('PAY-202611-0003'), findsOneWidget);
+      expect(
+        find.text('Belum ada riwayat slip gaji untuk akun ini.'),
+        findsOneWidget,
+      );
 
-      await tester.tap(find.text('PAY-202611-0003'));
-      await tester.pumpAndSettle();
-      expect(find.text('Rincian Komponen Gaji'), findsOneWidget);
-      expect(find.text('= Gaji Bersih'), findsOneWidget);
-
-      final closeBtn = find.byKey(const ValueKey('payroll_detail_close'));
-      await tester.ensureVisible(closeBtn);
-      await tester.tap(closeBtn);
-      await tester.pumpAndSettle();
-
-      // Switch to Finance session to test PayrollScreen pay confirmation & status badges
+      // Switch to Finance session and verify it does not show fabricated employee data.
       await tester.tap(find.byIcon(Icons.menu));
       await tester.pumpAndSettle();
       final logoutBtn = find.text('Keluar dari ERP');
@@ -1558,22 +1628,8 @@ void main() {
         find.byKey(const ValueKey('payroll_generate_fab')),
         findsOneWidget,
       );
-      expect(find.text('PAY-202611-0003'), findsOneWidget);
-
-      final payBtn = find.byKey(const ValueKey('payroll_pay_btn_3'));
-      await tester.drag(find.byType(ListView).first, const Offset(0, -450));
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(payBtn);
-      await tester.pumpAndSettle();
-      await tester.tap(payBtn);
-      await tester.pumpAndSettle();
-
-      await tester.tap(
-        find.byKey(const ValueKey('payroll_confirm_pay_button')),
-      );
-      await tester.pumpAndSettle();
       expect(
-        find.text('Slip gaji PAY-202611-0003 berstatus DIBAYAR.'),
+        find.text('Belum ada slip gaji untuk filter ini.'),
         findsOneWidget,
       );
     },

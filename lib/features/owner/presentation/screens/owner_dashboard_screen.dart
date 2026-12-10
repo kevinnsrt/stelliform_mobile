@@ -117,24 +117,6 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
                           ],
                         ),
                       ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: palette.primarySoft,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          'LIVE SYNC',
-                          style: TextStyle(
-                            color: palette.primary,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
                     ],
                   ),
                   const SizedBox(height: 12),
@@ -513,15 +495,6 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
                         ),
                         label: const Text('POS Kasir'),
                         onPressed: () => context.go(AppRoutes.posCheckout),
-                      ),
-                      ActionChip(
-                        avatar: Icon(
-                          Icons.local_shipping_rounded,
-                          size: 16,
-                          color: palette.primary,
-                        ),
-                        label: const Text('Driver POD'),
-                        onPressed: () => context.go(AppRoutes.driverPod),
                       ),
                       ActionChip(
                         avatar: Icon(
