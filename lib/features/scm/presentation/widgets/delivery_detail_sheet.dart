@@ -51,6 +51,27 @@ class DeliveryDetailSheet extends StatelessWidget {
   }
 
   Future<void> _verify(BuildContext context, DeliveryOrder current) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Verifikasi Pengantaran?'),
+        content: Text(
+          'Pastikan bukti foto & tanda tangan untuk ${current.suratJalanNumber} sudah sesuai.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Verifikasi'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+
     final scm = context.read<ScmController>();
     final ok = await scm.verifyDeliveryIncentive(current.id);
     if (!context.mounted) return;
@@ -183,15 +204,21 @@ class DeliveryDetailSheet extends StatelessWidget {
                         vertical: 4,
                       ),
                       decoration: BoxDecoration(
-                        color: current.status.softColor,
+                        color: current.isFinanceVerified
+                            ? palette.successSoft
+                            : current.status.softColor,
                         borderRadius: BorderRadius.circular(20),
                       ),
                       child: Text(
-                        current.status.label,
+                        current.isFinanceVerified
+                            ? 'Verified'
+                            : current.status.label,
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
-                          color: current.status.color,
+                          color: current.isFinanceVerified
+                              ? palette.success
+                              : current.status.color,
                         ),
                       ),
                     ),

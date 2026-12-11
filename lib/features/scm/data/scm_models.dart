@@ -232,9 +232,10 @@ class DeliveryOrder {
                 .map(DeliveryLineItem.fromBackendJson)
                 .toList(growable: false)
           : const <DeliveryLineItem>[];
-      final status = switch ((json['status'] ?? '').toString().toUpperCase()) {
+      final rawStatus = (json['status'] ?? '').toString().toUpperCase();
+      final status = switch (rawStatus) {
         'DALAM_PERJALANAN' => DeliveryStatus.inTransit,
-        'DELIVERED' => DeliveryStatus.delivered,
+        'DELIVERED' || 'VERIFIED' => DeliveryStatus.delivered,
         'GAGAL' => DeliveryStatus.failed,
         _ => DeliveryStatus.pending,
       };
@@ -280,8 +281,11 @@ class DeliveryOrder {
         signaturePath: json['ttd_penerima']?.toString(),
         isFinanceVerified:
             json['is_verified'] == true ||
+            json['is_verified'] == 1 ||
             json['verified_by_finance'] == true ||
-            json['finance_verified_at'] != null,
+            json['verified_at'] != null ||
+            json['finance_verified_at'] != null ||
+            rawStatus == 'VERIFIED',
         items: items,
         notes: json['catatan']?.toString(),
       );

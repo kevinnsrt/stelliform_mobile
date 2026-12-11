@@ -36,6 +36,7 @@ abstract final class ApiEndpoints {
   static String assignDelivery(int id) => '/gudang/pengiriman/$id/assign';
   static String deliveryDepart(int id) => '/driver/pengiriman/$id/berangkat';
   static String deliveryPod(int id) => '/driver/pengiriman/$id/pod';
+  static String verifyDelivery(int id) => '/pengiriman/$id/verify';
   static String updateOrderItemStatus(int orderId, int detailId) =>
       '/kasir/pesanan/$orderId/barang/$detailId';
   static String updateShippingCost(int orderId) =>

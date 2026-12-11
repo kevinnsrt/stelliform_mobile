@@ -449,8 +449,26 @@ class ScmRepository {
         statusCode: 422,
       );
     }
-    // shortcut: no dedicated finance delivery-verify endpoint in ApiEndpoints yet; wire remote call here when backend adds it.
-    final updated = current.copyWith(isFinanceVerified: true);
+
+    var isVerified = true;
+    if (enableRemoteSync && _apiClient != null) {
+      final deliveryId = current.idPengiriman;
+      if (deliveryId == null) {
+        throw const ApiException(
+          'ID pengiriman tidak ditemukan untuk verifikasi.',
+          statusCode: 422,
+        );
+      }
+      final response = await _apiClient.patch<Map<String, dynamic>>(
+        ApiEndpoints.verifyDelivery(deliveryId),
+      );
+      final data = ApiClient.unwrapData(response.data);
+      if (data is Map<String, dynamic>) {
+        isVerified = DeliveryOrder.fromBackendJson(data).isFinanceVerified;
+      }
+    }
+
+    final updated = current.copyWith(isFinanceVerified: isVerified);
     _deliveries[index] = updated;
     return updated;
   }

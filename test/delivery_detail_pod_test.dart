@@ -53,6 +53,26 @@ void main() {
     expect(order.proofPhotoPath, 'pod/foto_42.jpg');
     expect(order.signaturePath, 'pod/ttd_42.png');
     expect(order.deliveredAt, isNotNull);
+    expect(order.isFinanceVerified, isFalse);
+  });
+
+  test('DeliveryOrder.fromBackendJson maps Finance verification fields', () {
+    final verifiedOrder = DeliveryOrder.fromBackendJson({
+      'id_pengiriman': 43,
+      'nomor_pengiriman': 'DLV-043',
+      'nama_penerima': 'Pak Andi',
+      'alamat_tujuan': 'Jl. Kenanga No. 2',
+      'status': 'DELIVERED',
+      'is_verified': true,
+      'verified_at': '2026-12-11T08:00:00Z',
+      'foto_pod': 'pod/foto_43.jpg',
+      'ttd_penerima': 'pod/ttd_43.png',
+    });
+
+    expect(verifiedOrder.status, DeliveryStatus.delivered);
+    expect(verifiedOrder.isFinanceVerified, isTrue);
+    expect(verifiedOrder.proofPhotoPath, 'pod/foto_43.jpg');
+    expect(verifiedOrder.signaturePath, 'pod/ttd_43.png');
   });
 
   Widget buildSheetHost({
@@ -135,9 +155,16 @@ void main() {
     await tester.tap(verifyBtn);
     await tester.pumpAndSettle();
 
+    expect(find.text('Verifikasi Pengantaran?'), findsOneWidget);
+    await tester.tap(find.text('Verifikasi'));
+    await tester.pumpAndSettle();
+
     expect(
       find.text('Pengantaran & Insentif Terverifikasi Finance'),
       findsOneWidget,
     );
+    expect(find.text('Verifikasi Pengantaran / Insentif'), findsNothing);
+    await tester.scrollUntilVisible(find.text('Verified'), -200);
+    expect(find.text('Verified'), findsOneWidget);
   });
 }
