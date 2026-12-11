@@ -276,11 +276,31 @@ class _FinanceProcurementScreenState extends State<FinanceProcurementScreen> {
                       message: 'Memuat antrean verifikasi Finance...',
                     )
                   : orders.isEmpty
-                  ? Center(
-                      child: Text(
-                        'Tidak ada PO berstatus Diajukan untuk diverifikasi.',
-                        style: TextStyle(color: palette.textSecondary),
-                      ),
+                  ? ErpEmptyState(
+                      icon: Icons.rule_folder_outlined,
+                      title: _showQueueOnly
+                          ? 'Tidak ada PO berstatus Diajukan untuk diverifikasi.'
+                          : 'Belum ada riwayat pengadaan barang.',
+                      subtitle: _showQueueOnly
+                          ? 'Seluruh pengajuan dari Gudang sudah diproses atau belum ada PO baru.'
+                          : 'Pengajuan PO dari Gudang akan tercatat pada daftar ini.',
+                      actionLabel: _showQueueOnly
+                          ? 'Lihat Semua Riwayat'
+                          : 'Muat Ulang',
+                      actionIcon: _showQueueOnly
+                          ? Icons.list_alt_rounded
+                          : Icons.refresh_rounded,
+                      onAction: () {
+                        if (_showQueueOnly) {
+                          setState(() => _showQueueOnly = false);
+                        } else {
+                          procurement.loadAll(
+                            procurementEndpoint:
+                                ApiEndpoints.financeProcurement,
+                            includeSuppliers: false,
+                          );
+                        }
+                      },
                     )
                   : ListView.builder(
                       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),

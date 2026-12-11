@@ -275,13 +275,15 @@ class _DeliveryPodSheetState extends State<DeliveryPodSheet> {
                             Padding(
                               padding: const EdgeInsets.all(8),
                               child: IconButton.filled(
+                                tooltip: 'Hapus foto bukti',
                                 style: IconButton.styleFrom(
                                   backgroundColor: palette.danger,
+                                  foregroundColor: palette.onDanger,
                                 ),
-                                icon: const Icon(
+                                icon: Icon(
                                   Icons.delete_rounded,
                                   size: 18,
-                                  color: Colors.white,
+                                  color: palette.onDanger,
                                 ),
                                 onPressed: _isSubmitting
                                     ? null
@@ -383,13 +385,13 @@ class _DeliveryPodSheetState extends State<DeliveryPodSheet> {
                           height: 160,
                           width: double.infinity,
                           decoration: BoxDecoration(
-                            color: palette.background,
+                            color: Colors.white,
                             borderRadius: BorderRadius.circular(10),
                             border: Border.all(
                               color: _signatureStrokes.isNotEmpty
                                   ? palette.primary
-                                  : palette.border,
-                              width: 1.2,
+                                  : palette.controlBorder,
+                              width: _signatureStrokes.isNotEmpty ? 1.6 : 1.2,
                             ),
                           ),
                           child: ClipRRect(
@@ -424,18 +426,19 @@ class _DeliveryPodSheetState extends State<DeliveryPodSheet> {
                                     size: Size(constraints.maxWidth, 160),
                                     painter: _PodSignaturePainter(
                                       strokes: _signatureStrokes,
-                                      strokeColor: palette.textPrimary,
-                                      guideColor: palette.border,
+                                      strokeColor: AppColors.lightTextPrimary,
+                                      guideColor: AppColors.lightBorder,
                                     ),
                                   ),
                                   if (_signatureStrokes.isEmpty)
-                                    Center(
+                                    const Center(
                                       child: IgnorePointer(
                                         child: Text(
-                                          'Tanda tangan pelanggan di area ini',
+                                          'Tanda tangan pelanggan di area kertas ini',
                                           style: TextStyle(
-                                            color: palette.textMuted,
+                                            color: AppColors.textMuted,
                                             fontSize: 12.5,
+                                            fontWeight: FontWeight.w500,
                                           ),
                                         ),
                                       ),

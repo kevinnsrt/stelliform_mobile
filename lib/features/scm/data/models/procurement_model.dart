@@ -129,16 +129,28 @@ enum ProcurementStatus {
   };
 
   /// Semantic status color.
-  Color get color => switch (this) {
-    ProcurementStatus.diajukan => AppColors.info,
-    ProcurementStatus.verifikasiFinance => AppColors.warning,
-    ProcurementStatus.disetujui => AppColors.success,
-    ProcurementStatus.ditolak => AppColors.danger,
-    ProcurementStatus.selesaiDiterima => AppColors.primaryDark,
+  Color get color => colorFor(AppPalette.light);
+
+  /// Adaptive semantic status color for the active [AppPalette].
+  Color colorFor(AppPalette palette) => switch (this) {
+    ProcurementStatus.diajukan => palette.info,
+    ProcurementStatus.verifikasiFinance => palette.warning,
+    ProcurementStatus.disetujui => palette.success,
+    ProcurementStatus.ditolak => palette.danger,
+    ProcurementStatus.selesaiDiterima => palette.primary,
   };
 
   /// Soft translucent badge background color.
-  Color get softColor => color.withValues(alpha: 0.12);
+  Color get softColor => softColorFor(AppPalette.light);
+
+  /// Adaptive soft translucent badge background color for [palette].
+  Color softColorFor(AppPalette palette) => switch (this) {
+    ProcurementStatus.diajukan => palette.infoSoft,
+    ProcurementStatus.verifikasiFinance => palette.warningSoft,
+    ProcurementStatus.disetujui => palette.successSoft,
+    ProcurementStatus.ditolak => palette.dangerSoft,
+    ProcurementStatus.selesaiDiterima => palette.primarySoft,
+  };
 
   /// Parses backend or local status string into [ProcurementStatus].
   static ProcurementStatus fromBackend(String? raw) {

@@ -91,7 +91,10 @@ class DeliveryDetailSheet extends StatelessWidget {
           backgroundColor: palette.success,
           content: Text(
             'Pengantaran ${current.suratJalanNumber} & insentif terverifikasi.',
-            style: const TextStyle(color: Colors.white),
+            style: TextStyle(
+              color: palette.onSuccess,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
       );
@@ -198,29 +201,26 @@ class DeliveryDetailSheet extends StatelessWidget {
                         ],
                       ),
                     ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: current.isFinanceVerified
-                            ? palette.successSoft
-                            : current.status.softColor,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        current.isFinanceVerified
-                            ? 'Verified'
-                            : current.status.label,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: current.isFinanceVerified
-                              ? palette.success
-                              : current.status.color,
-                        ),
-                      ),
+                    ErpStatusBadge(
+                      label: current.isFinanceVerified
+                          ? 'Verified'
+                          : current.status.label,
+                      icon: current.isFinanceVerified
+                          ? Icons.verified_rounded
+                          : current.status.icon,
+                      color: current.isFinanceVerified
+                          ? palette.success
+                          : current.status.colorFor(palette),
+                      backgroundColor: current.isFinanceVerified
+                          ? palette.successSoft
+                          : current.status.softColorFor(palette),
+                    ),
+                    const SizedBox(width: 4),
+                    IconButton(
+                      tooltip: 'Tutup detail pengiriman',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => Navigator.of(context).maybePop(),
+                      icon: const Icon(Icons.close_rounded, size: 20),
                     ),
                   ],
                 ),
@@ -485,16 +485,17 @@ class _InfoRow extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              value,
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w600,
-                color: palette.textPrimary,
+            Expanded(
+              child: Text(
+                value,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: palette.textPrimary,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
             ),
-          ),
         ],
       ),
     );

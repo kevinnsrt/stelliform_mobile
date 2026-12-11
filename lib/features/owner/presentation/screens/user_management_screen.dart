@@ -87,6 +87,9 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                   hintText: 'Minimal 6 karakter',
                   obscureText: obscurePassword,
                   suffixIcon: IconButton(
+                    tooltip: obscurePassword
+                        ? 'Tampilkan password'
+                        : 'Sembunyikan password',
                     icon: Icon(
                       obscurePassword
                           ? Icons.visibility_off_outlined
@@ -231,15 +234,12 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
       ),
       drawer: const ErpNavigationDrawer(currentPath: AppRoutes.userManagement),
       floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: palette.primary,
-        foregroundColor: Colors.white,
-        elevation: 0,
         onPressed: _showCreateUserDialog,
         icon: const Icon(Icons.person_add_alt_1_rounded),
         label: const Text('Tambah Karyawan'),
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 84),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 92),
         children: [
           if (owner.isUsersLoading)
             Padding(
@@ -253,9 +253,19 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
             ),
             const SizedBox(height: 12),
           ],
-          const SizedBox(height: 12),
+          if (users.isEmpty && !owner.isUsersLoading)
+            ErpEmptyState(
+              icon: Icons.manage_accounts_outlined,
+              title: 'Belum ada akun karyawan terdaftar.',
+              subtitle:
+                  'Tambahkan akun staf Kasir, Gudang, atau Finance untuk memberikan akses RBAC.',
+              actionLabel: 'Tambah Karyawan',
+              actionIcon: Icons.person_add_alt_1_rounded,
+              onAction: _showCreateUserDialog,
+            ),
           ...users.map((user) {
             final isSelf = currentUser?.id == user.id;
+            final roleColor = user.role.colorFor(palette);
             return Container(
               margin: const EdgeInsets.only(bottom: 10),
               padding: const EdgeInsets.all(14),
@@ -269,13 +279,19 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                 children: [
                   Row(
                     children: [
-                      CircleAvatar(
-                        backgroundColor: user.role.color.withValues(
-                          alpha: 0.14,
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: roleColor.withValues(alpha: palette.softAlpha),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: roleColor.withValues(alpha: 0.34),
+                          ),
                         ),
                         child: Icon(
                           user.role.icon,
-                          color: user.role.color,
+                          color: roleColor,
                           size: 20,
                         ),
                       ),
@@ -289,6 +305,8 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                                 Flexible(
                                   child: Text(
                                     user.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                       fontWeight: FontWeight.w700,
                                       fontSize: 14.5,
@@ -298,23 +316,10 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                                 ),
                                 if (isSelf) ...[
                                   const SizedBox(width: 6),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 2,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: palette.primarySoft,
-                                      borderRadius: BorderRadius.circular(20),
-                                    ),
-                                    child: Text(
-                                      'Anda',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w700,
-                                        color: palette.primary,
-                                      ),
-                                    ),
+                                  ErpStatusBadge(
+                                    label: 'Anda',
+                                    color: palette.primary,
+                                    backgroundColor: palette.primarySoft,
                                   ),
                                 ],
                               ],
@@ -338,42 +343,47 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                     ],
                   ),
                   const Divider(height: 20),
-                  Row(
-                    children: [
-                      Text(
-                        'Role Akses:',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: palette.textSecondary,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: DropdownButton<UserRole>(
-                          isExpanded: true,
-                          value: user.role,
-                          underline: const SizedBox.shrink(),
-                          onChanged: isSelf
-                              ? null
-                              : (nextRole) => _handleRoleChange(user, nextRole),
-                          items: UserRole.values
-                              .map(
-                                (role) => DropdownMenuItem(
-                                  value: role,
-                                  child: Text(
-                                    role.label,
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.w600,
-                                      fontSize: 13.5,
-                                      color: palette.textPrimary,
-                                    ),
-                                  ),
+                  Text(
+                    'Role Akses',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: palette.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    decoration: BoxDecoration(
+                      color: palette.background,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: palette.controlBorder),
+                    ),
+                    child: DropdownButton<UserRole>(
+                      isExpanded: true,
+                      value: user.role,
+                      underline: const SizedBox.shrink(),
+                      onChanged: isSelf
+                          ? null
+                          : (nextRole) => _handleRoleChange(user, nextRole),
+                      items: UserRole.values
+                          .map(
+                            (role) => DropdownMenuItem(
+                              value: role,
+                              child: Text(
+                                role.label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 13.5,
+                                  color: palette.textPrimary,
                                 ),
-                              )
-                              .toList(),
-                        ),
-                      ),
-                    ],
+                              ),
+                            ),
+                          )
+                          .toList(),
+                    ),
                   ),
                 ],
               ),

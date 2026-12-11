@@ -42,15 +42,26 @@ enum DeliveryStatus {
   };
 
   /// Semantic status color.
-  Color get color => switch (this) {
-    DeliveryStatus.pending => AppColors.info,
-    DeliveryStatus.inTransit => AppColors.warning,
-    DeliveryStatus.delivered => AppColors.success,
-    DeliveryStatus.failed => AppColors.danger,
+  Color get color => colorFor(AppPalette.light);
+
+  /// Adaptive semantic status color for the active [AppPalette].
+  Color colorFor(AppPalette palette) => switch (this) {
+    DeliveryStatus.pending => palette.info,
+    DeliveryStatus.inTransit => palette.warning,
+    DeliveryStatus.delivered => palette.success,
+    DeliveryStatus.failed => palette.danger,
   };
 
-  /// Soft translucent background color compatible with both Light & Dark themes.
-  Color get softColor => color.withValues(alpha: 0.12);
+  /// Soft translucent background color compatible with Light theme fallback.
+  Color get softColor => softColorFor(AppPalette.light);
+
+  /// Adaptive soft translucent background color for [palette].
+  Color softColorFor(AppPalette palette) => switch (this) {
+    DeliveryStatus.pending => palette.infoSoft,
+    DeliveryStatus.inTransit => palette.warningSoft,
+    DeliveryStatus.delivered => palette.successSoft,
+    DeliveryStatus.failed => palette.dangerSoft,
+  };
 
   /// Icon paired with this delivery status.
   IconData get icon => switch (this) {

@@ -55,11 +55,14 @@ enum UserRole {
   };
 
   /// Semantic accent color for role chips and badges.
-  Color get color => switch (this) {
-    UserRole.kasir => AppColors.accent,
-    UserRole.staffGudang => AppColors.secondary,
-    UserRole.finance => AppColors.success,
-    UserRole.owner => AppColors.primaryDark,
+  Color get color => colorFor(AppPalette.light);
+
+  /// Adaptive semantic accent color for [palette].
+  Color colorFor(AppPalette palette) => switch (this) {
+    UserRole.kasir => palette.primary,
+    UserRole.staffGudang => palette.info,
+    UserRole.finance => palette.success,
+    UserRole.owner => palette.warning,
   };
 
   /// Default landing route path after successful authentication.

@@ -454,7 +454,7 @@ void main() {
 
       await _signInViaForm(tester, 'kasir@dobrakmandiri.id');
 
-      expect(find.text('Kasir POS — TB. Dobrak Mandiri'), findsOneWidget);
+      expect(find.text('Kasir POS • TB. Dobrak Mandiri'), findsOneWidget);
       expect(find.textContaining(ProductUnit.sak.label), findsWidgets);
     },
   );
@@ -2111,6 +2111,95 @@ void main() {
       expect(createCalls, 0);
       expect(postCalls, 1);
       expect(received.status, ProcurementStatus.selesaiDiterima);
+    },
+  );
+
+  test(
+    'AppPalette Light and Dark tokens satisfy WCAG AA 4.5:1 text and 3.0:1 control contrast',
+    () {
+      double contrastRatio(Color a, Color b) {
+        final la = a.computeLuminance();
+        final lb = b.computeLuminance();
+        final lighter = la > lb ? la : lb;
+        final darker = la > lb ? lb : la;
+        return (lighter + 0.05) / (darker + 0.05);
+      }
+
+      for (final palette in [AppPalette.light, AppPalette.dark]) {
+        expect(contrastRatio(palette.onPrimary, palette.primary), greaterThanOrEqualTo(4.5));
+        expect(contrastRatio(palette.onDanger, palette.danger), greaterThanOrEqualTo(4.5));
+        expect(contrastRatio(palette.onSuccess, palette.success), greaterThanOrEqualTo(4.5));
+        for (final bg in [palette.background, palette.surface, palette.surfaceMuted]) {
+          expect(contrastRatio(palette.textPrimary, bg), greaterThanOrEqualTo(4.5));
+          expect(contrastRatio(palette.textSecondary, bg), greaterThanOrEqualTo(4.5));
+          expect(contrastRatio(palette.textMuted, bg), greaterThanOrEqualTo(4.5));
+        }
+        expect(contrastRatio(palette.controlBorder, palette.surface), greaterThanOrEqualTo(3.0));
+        expect(
+          contrastRatio(
+            palette.primary,
+            Color.alphaBlend(palette.primarySoft, palette.surface),
+          ),
+          greaterThanOrEqualTo(4.5),
+        );
+      }
+    },
+  );
+
+  testWidgets(
+    'Multi-role screens hold up in Dark Mode and 200% text scale on 360x800 mobile viewport',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.platformDispatcher.clearTextScaleFactorTestValue();
+      });
+
+      await tester.pumpWidget(const DobrakMandiriApp(enableRemoteSync: false));
+      await tester.pumpAndSettle();
+
+      // Toggle Dark Mode on LoginScreen
+      await tester.tap(find.byKey(const ValueKey('theme_toggle_button')));
+      await tester.pumpAndSettle();
+
+      // Sign in as Owner and navigate across Owner, Kasir, Gudang, and Finance modules via grouped drawer
+      await _signInViaForm(tester, 'owner@dobrakmandiri.id');
+      expect(find.text('Owner Executive Dashboard'), findsOneWidget);
+
+      Future<void> openViaDrawer(String menuTitle) async {
+        await tester.tap(find.byIcon(Icons.menu));
+        await tester.pumpAndSettle();
+        final item = find.text(menuTitle);
+        await tester.scrollUntilVisible(
+          item,
+          120,
+          scrollable: find.descendant(
+            of: find.byType(Drawer),
+            matching: find.byType(Scrollable),
+          ),
+        );
+        await tester.ensureVisible(item);
+        await tester.pumpAndSettle();
+        await tester.tap(item);
+        await tester.pumpAndSettle();
+      }
+
+      await openViaDrawer('Kasir POS Checkout');
+      expect(find.text('Kasir POS • TB. Dobrak Mandiri'), findsOneWidget);
+
+      await openViaDrawer('Stock Opname Gudang');
+      expect(find.text('Stock Opname Gudang'), findsOneWidget);
+
+      await openViaDrawer('Laporan Laba Rugi');
+      expect(find.text('Laporan Laba Rugi (P&L)'), findsOneWidget);
+
+      await openViaDrawer('Pengeluaran Operasional');
+      expect(find.text('Catat Pengeluaran Operasional'), findsOneWidget);
+
+      await openViaDrawer('Manajemen User & RBAC');
+      expect(find.text('Manajemen User & RBAC'), findsOneWidget);
     },
   );
 }

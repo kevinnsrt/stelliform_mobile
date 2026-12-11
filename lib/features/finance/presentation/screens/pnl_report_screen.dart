@@ -69,6 +69,11 @@ class _PnlReportScreenState extends State<PnlReportScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (finance.isLoading)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: LinearProgressIndicator(color: palette.primary),
+            ),
           if (finance.errorMessage != null) ...[
             ApiErrorBanner(
               message: finance.errorMessage!,
@@ -98,26 +103,49 @@ class _PnlReportScreenState extends State<PnlReportScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'Laba Bersih (${pnl.periodLabel})',
-                  style: TextStyle(color: palette.textSecondary, fontSize: 13),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Laba Bersih (${pnl.periodLabel})',
+                        style: TextStyle(
+                          color: palette.textSecondary,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    ErpStatusBadge(
+                      label:
+                          'Margin ${pnl.netMarginPercent.toStringAsFixed(1)}%',
+                      color: pnl.netProfit >= 0
+                          ? palette.success
+                          : palette.danger,
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 6),
                 Text(
                   CurrencyFormatter.formatIdr(pnl.netProfit),
                   style: TextStyle(
-                    color: palette.primary,
+                    color: pnl.netProfit >= 0
+                        ? palette.primary
+                        : palette.danger,
                     fontSize: 26,
                     fontWeight: FontWeight.w800,
+                    letterSpacing: -0.4,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Net Margin: ${pnl.netMarginPercent.toStringAsFixed(1)}% • Piutang Tempo: ${CurrencyFormatter.formatIdr(pnl.tempoReceivables)}',
+                  'Piutang Tempo Aktif: ${CurrencyFormatter.formatIdr(pnl.tempoReceivables)}',
                   style: TextStyle(
                     color: palette.textSecondary,
                     fontSize: 12.5,
                     fontWeight: FontWeight.w500,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
               ],
@@ -246,6 +274,7 @@ class _PnlRow extends StatelessWidget {
               fontSize: bold ? 14.5 : 13,
               fontWeight: bold ? FontWeight.w700 : FontWeight.w600,
               color: color,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
         ],

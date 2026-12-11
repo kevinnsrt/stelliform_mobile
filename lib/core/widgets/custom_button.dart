@@ -6,7 +6,7 @@ import 'package:stelliform_mobile/app/config/theme_controller.dart';
 /// Visual variant supported by [CustomButton].
 enum CustomButtonVariant { primary, secondary, outline, danger }
 
-/// Reusable flat ERP action button aligned with minimalist Light & Dark themes.
+/// Reusable flat ERP action button aligned with high-contrast Light & Dark themes.
 class CustomButton extends StatelessWidget {
   /// Creates a [CustomButton].
   const CustomButton({
@@ -41,18 +41,22 @@ class CustomButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = AppColors.of(context);
     final effectiveOnPressed = isLoading ? null : onPressed;
+    final spinnerColor = switch (variant) {
+      CustomButtonVariant.primary => palette.onPrimary,
+      CustomButtonVariant.danger => palette.onDanger,
+      CustomButtonVariant.outline ||
+      CustomButtonVariant.secondary => palette.primary,
+    };
 
     final Widget child = isLoading
-        ? SizedBox(
-            height: 20,
-            width: 20,
-            child: CircularProgressIndicator(
-              strokeWidth: 2.2,
-              valueColor: AlwaysStoppedAnimation<Color>(
-                variant == CustomButtonVariant.outline ||
-                        variant == CustomButtonVariant.secondary
-                    ? palette.primary
-                    : Colors.white,
+        ? Semantics(
+            label: 'Memproses $label',
+            child: SizedBox(
+              height: 20,
+              width: 20,
+              child: CircularProgressIndicator(
+                strokeWidth: 2.2,
+                valueColor: AlwaysStoppedAnimation<Color>(spinnerColor),
               ),
             ),
           )
@@ -64,7 +68,13 @@ class CustomButton extends StatelessWidget {
                 Icon(icon, size: 18),
                 const SizedBox(width: 8),
               ],
-              Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
             ],
           );
 
@@ -77,7 +87,7 @@ class CustomButton extends StatelessWidget {
         onPressed: effectiveOnPressed,
         style: ElevatedButton.styleFrom(
           backgroundColor: palette.primary,
-          foregroundColor: Colors.white,
+          foregroundColor: palette.onPrimary,
           elevation: 0,
           shadowColor: Colors.transparent,
         ),
@@ -90,7 +100,7 @@ class CustomButton extends StatelessWidget {
           foregroundColor: palette.textPrimary,
           elevation: 0,
           shadowColor: Colors.transparent,
-          side: BorderSide(color: palette.border),
+          side: BorderSide(color: palette.controlBorder),
         ),
         child: child,
       ),
@@ -98,7 +108,7 @@ class CustomButton extends StatelessWidget {
         onPressed: effectiveOnPressed,
         style: ElevatedButton.styleFrom(
           backgroundColor: palette.danger,
-          foregroundColor: Colors.white,
+          foregroundColor: palette.onDanger,
           elevation: 0,
           shadowColor: Colors.transparent,
         ),
@@ -114,7 +124,7 @@ class CustomButton extends StatelessWidget {
   }
 }
 
-/// Minimalist Sun/Moon icon button toggling Light and Dark themes.
+/// Sun/Moon icon button toggling Light and Dark themes with accessible tooltip.
 class ThemeToggleButton extends StatelessWidget {
   /// Creates a [ThemeToggleButton].
   const ThemeToggleButton({super.key});

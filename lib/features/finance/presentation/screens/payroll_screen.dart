@@ -281,23 +281,10 @@ class _PayrollScreenState extends State<PayrollScreen> {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: palette.primarySoft,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        '${controller.paidCount}/${entries.length} Dibayar',
-                        style: TextStyle(
-                          color: palette.primary,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 12,
-                        ),
-                      ),
+                    ErpStatusBadge(
+                      label: '${controller.paidCount}/${entries.length} Dibayar',
+                      color: palette.primary,
+                      backgroundColor: palette.primarySoft,
                     ),
                   ],
                 ),
@@ -311,31 +298,40 @@ class _PayrollScreenState extends State<PayrollScreen> {
                   ),
                 )
               else if (entries.isEmpty)
-                Container(
-                  padding: const EdgeInsets.all(24),
-                  decoration: BoxDecoration(
-                    color: palette.surface,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: palette.border),
-                  ),
-                  child: Column(
-                    children: [
-                      Icon(
-                        Icons.payments_outlined,
-                        size: 40,
-                        color: palette.textMuted,
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Belum ada slip gaji untuk filter ini.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          color: palette.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
+                ErpEmptyState(
+                  icon: Icons.payments_outlined,
+                  title: 'Belum ada slip gaji untuk filter ini.',
+                  subtitle:
+                      controller.filterMonth != null ||
+                          controller.filterYear != null ||
+                          controller.filterStatus != null
+                      ? 'Reset filter periode atau buat draf slip gaji karyawan baru.'
+                      : 'Tekan tombol Buat Draf Gaji untuk menyusun penggajian periode ini.',
+                  actionLabel:
+                      controller.filterMonth != null ||
+                          controller.filterYear != null ||
+                          controller.filterStatus != null
+                      ? 'Reset Filter'
+                      : 'Buat Draf Gaji',
+                  actionIcon:
+                      controller.filterMonth != null ||
+                          controller.filterYear != null ||
+                          controller.filterStatus != null
+                      ? Icons.filter_alt_off_rounded
+                      : Icons.add_card_rounded,
+                  onAction: () {
+                    if (controller.filterMonth != null ||
+                        controller.filterYear != null ||
+                        controller.filterStatus != null) {
+                      controller.applyFilters(
+                        month: null,
+                        year: null,
+                        status: null,
+                      );
+                    } else {
+                      _showGeneratePayrollDialog();
+                    }
+                  },
                 )
               else
                 ...entries.map(
@@ -396,24 +392,11 @@ class _PayrollScreenState extends State<PayrollScreen> {
                                     ),
                                   ),
                                   const SizedBox(width: 8),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 4,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: entry.status.softColorFor(palette),
-                                      borderRadius: BorderRadius.circular(20),
-                                    ),
-                                    child: Text(
-                                      entry.status.label,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w700,
-                                        color: entry.status.colorFor(palette),
-                                      ),
+                                  ErpStatusBadge(
+                                    label: entry.status.label,
+                                    color: entry.status.colorFor(palette),
+                                    backgroundColor: entry.status.softColorFor(
+                                      palette,
                                     ),
                                   ),
                                 ],
@@ -891,27 +874,10 @@ class _PayrollDraftDialogState extends State<_PayrollDraftDialog> {
                                     crossAxisAlignment:
                                         WrapCrossAlignment.center,
                                     children: [
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 8,
-                                          vertical: 2,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: palette.infoSoft,
-                                          borderRadius: BorderRadius.circular(
-                                            999,
-                                          ),
-                                        ),
-                                        child: Text(
-                                          employee.role,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            color: palette.info,
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                        ),
+                                      ErpStatusBadge(
+                                        label: employee.role,
+                                        color: palette.info,
+                                        backgroundColor: palette.infoSoft,
                                       ),
                                       Text(
                                         employee.email,

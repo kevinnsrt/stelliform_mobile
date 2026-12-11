@@ -149,7 +149,7 @@ class _PosCheckoutScreenState extends State<PosCheckoutScreen>
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Kasir POS — TB. Dobrak Mandiri'),
+        title: const Text('Kasir POS • TB. Dobrak Mandiri'),
         actions: [
           const ThemeToggleButton(),
           if (context.read<AuthController>().isRemoteSession)
@@ -255,6 +255,7 @@ class _PosCheckoutScreenState extends State<PosCheckoutScreen>
                 prefixIcon: Icons.search_rounded,
                 suffixIcon: cashier.searchQuery.isNotEmpty
                     ? IconButton(
+                        tooltip: 'Hapus pencarian material',
                         icon: const Icon(Icons.close_rounded, size: 18),
                         onPressed: () {
                           _searchController.clear();
@@ -297,11 +298,31 @@ class _PosCheckoutScreenState extends State<PosCheckoutScreen>
           ),
         Expanded(
           child: products.isEmpty
-              ? Center(
-                  child: Text(
-                    'Tidak ada material yang sesuai filter pencarian.',
-                    style: TextStyle(color: palette.textSecondary),
-                  ),
+              ? ErpEmptyState(
+                  icon: Icons.inventory_2_outlined,
+                  title: 'Tidak ada material yang sesuai filter pencarian.',
+                  subtitle: cashier.searchQuery.isNotEmpty ||
+                          cashier.selectedCategory != 'Semua'
+                      ? 'Ubah kata kunci SKU atau tampilkan seluruh kategori material.'
+                      : 'Muat ulang katalog untuk mengambil stok terbaru dari gudang.',
+                  actionLabel: cashier.searchQuery.isNotEmpty ||
+                          cashier.selectedCategory != 'Semua'
+                      ? 'Reset Filter'
+                      : 'Muat Ulang Katalog',
+                  actionIcon: cashier.searchQuery.isNotEmpty ||
+                          cashier.selectedCategory != 'Semua'
+                      ? Icons.filter_alt_off_rounded
+                      : Icons.refresh_rounded,
+                  onAction: () {
+                    if (cashier.searchQuery.isNotEmpty ||
+                        cashier.selectedCategory != 'Semua') {
+                      _searchController.clear();
+                      cashier.setSearchQuery('');
+                      cashier.setSelectedCategory('Semua');
+                    } else {
+                      cashier.loadCatalog();
+                    }
+                  },
                 )
               : ListView.builder(
                   padding: const EdgeInsets.all(14),
@@ -346,18 +367,18 @@ class _PosCheckoutScreenState extends State<PosCheckoutScreen>
 
     return ListView(
       key: const ValueKey('pos_checkout_list'),
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(12),
       children: [
         if (cashier.errorMessage != null && !cashier.isSubmitting) ...[
           ApiErrorBanner(
             message: cashier.errorMessage!,
             onRetry: cashier.cartItems.isNotEmpty ? _handleCheckout : null,
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
         ],
         // 1. Cart Line Items Section (flat, unnested)
         Container(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             color: palette.surface,
             borderRadius: BorderRadius.circular(10),
@@ -392,13 +413,13 @@ class _PosCheckoutScreenState extends State<PosCheckoutScreen>
               ),
               if (cashier.cartItems.isEmpty)
                 Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 18),
+                  padding: const EdgeInsets.symmetric(vertical: 10),
                   child: Center(
                     child: Text(
                       'Keranjang masih kosong. Pilih material & satuan dari katalog.',
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        fontSize: 13,
+                        fontSize: 12.5,
                         color: palette.textSecondary,
                       ),
                     ),
@@ -426,11 +447,11 @@ class _PosCheckoutScreenState extends State<PosCheckoutScreen>
             ],
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
 
         // 2. Fulfillment Section
         Container(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             color: palette.surface,
             borderRadius: BorderRadius.circular(10),
@@ -527,7 +548,7 @@ class _PosCheckoutScreenState extends State<PosCheckoutScreen>
                   ),
                 ],
               ),
-              const Divider(height: 22),
+              const Divider(height: 16),
               CustomTextField(
                 controller: _customerNameController,
                 label:
@@ -573,11 +594,11 @@ class _PosCheckoutScreenState extends State<PosCheckoutScreen>
             ],
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
 
         // 3. Payment Method Section
         Container(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             color: palette.surface,
             borderRadius: BorderRadius.circular(10),
@@ -595,89 +616,105 @@ class _PosCheckoutScreenState extends State<PosCheckoutScreen>
                 ),
               ),
               const SizedBox(height: 10),
-              GridView.count(
-                crossAxisCount: 2,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                mainAxisSpacing: 8,
-                crossAxisSpacing: 8,
-                childAspectRatio: 2.35,
-                children: PaymentMethod.values.map((method) {
-                  final isSelected = cashier.paymentMethod == method;
-                  return InkWell(
-                    borderRadius: BorderRadius.circular(10),
-                    onTap: () {
-                      cashier.setPaymentMethod(method);
-                      _syncCashFieldWithGrandTotal(cashier);
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: isSelected
-                            ? palette.primarySoft
-                            : palette.background,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: isSelected ? palette.primary : palette.border,
-                          width: isSelected ? 1.4 : 1,
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            method.icon,
-                            size: 18,
-                            color: isSelected
-                                ? palette.primary
-                                : palette.textSecondary,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  method.label,
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w700,
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final useTwoColumns = constraints.maxWidth >= 290;
+                  final tileWidth = useTwoColumns
+                      ? (constraints.maxWidth - 8) / 2
+                      : constraints.maxWidth;
+                  return Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: PaymentMethod.values.map((method) {
+                      final isSelected = cashier.paymentMethod == method;
+                      return SizedBox(
+                        width: tileWidth,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(10),
+                          onTap: () {
+                            cashier.setPaymentMethod(method);
+                            _syncCashFieldWithGrandTotal(cashier);
+                          },
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 48),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 8,
+                              ),
+                              decoration: BoxDecoration(
+                                color: isSelected
+                                    ? palette.primarySoft
+                                    : palette.background,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: isSelected
+                                      ? palette.primary
+                                      : palette.controlBorder,
+                                  width: isSelected ? 1.5 : 1,
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    method.icon,
+                                    size: 18,
                                     color: isSelected
                                         ? palette.primary
-                                        : palette.textPrimary,
+                                        : palette.textSecondary,
                                   ),
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                Text(
-                                  method.subtitle,
-                                  style: TextStyle(
-                                    fontSize: 10.5,
-                                    color: palette.textSecondary,
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Column(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          method.label,
+                                          style: TextStyle(
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: isSelected
+                                                ? palette.primary
+                                                : palette.textPrimary,
+                                          ),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                        Text(
+                                          method.subtitle,
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            color: palette.textSecondary,
+                                          ),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ],
+                                    ),
                                   ),
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
-                        ],
-                      ),
-                    ),
+                        ),
+                      );
+                    }).toList(),
                   );
-                }).toList(),
+                },
               ),
-              const Divider(height: 22),
+              const Divider(height: 16),
               _buildPaymentDetailPanel(cashier, palette),
             ],
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
 
         // 4. Grand Total & Submit CTA Section
         Container(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             color: palette.surface,
             borderRadius: BorderRadius.circular(10),
@@ -714,6 +751,7 @@ class _PosCheckoutScreenState extends State<PosCheckoutScreen>
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
                       color: palette.primary,
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
                 ],
@@ -767,6 +805,8 @@ class _PosCheckoutScreenState extends State<PosCheckoutScreen>
               runSpacing: 6,
               children: [
                 ActionChip(
+                  visualDensity: VisualDensity.compact,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   label: const Text('Uang Pas'),
                   onPressed: () {
                     final exact = cashier.grandTotal.round();
@@ -775,6 +815,8 @@ class _PosCheckoutScreenState extends State<PosCheckoutScreen>
                   },
                 ),
                 ActionChip(
+                  visualDensity: VisualDensity.compact,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   label: const Text('+50 Rb'),
                   onPressed: () {
                     final next = cashier.grandTotal.round() + 50000;
@@ -783,6 +825,8 @@ class _PosCheckoutScreenState extends State<PosCheckoutScreen>
                   },
                 ),
                 ActionChip(
+                  visualDensity: VisualDensity.compact,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   label: const Text('+100 Rb'),
                   onPressed: () {
                     final next = cashier.grandTotal.round() + 100000;
@@ -939,25 +983,31 @@ class _MinimalPillChip extends StatelessWidget {
     final palette = AppColors.of(context);
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(20),
-      child: Container(
-        padding: EdgeInsets.symmetric(
-          horizontal: compact ? 10 : 12,
-          vertical: compact ? 5 : 7,
-        ),
-        decoration: BoxDecoration(
-          color: selected ? palette.primarySoft : palette.surface,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: selected ? palette.primary : palette.border,
+      borderRadius: BorderRadius.circular(8),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: compact ? 36 : 40),
+        child: Container(
+          alignment: Alignment.center,
+          padding: EdgeInsets.symmetric(
+            horizontal: compact ? 10 : 12,
+            vertical: compact ? 6 : 8,
           ),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: compact ? 12 : 12.5,
-            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-            color: selected ? palette.primary : palette.textPrimary,
+          decoration: BoxDecoration(
+            color: selected ? palette.primarySoft : palette.surface,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: selected ? palette.primary : palette.controlBorder,
+              width: selected ? 1.4 : 1,
+            ),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: compact ? 12 : 12.5,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+              color: selected ? palette.primary : palette.textPrimary,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
           ),
         ),
       ),
@@ -1020,30 +1070,20 @@ class _ProductCatalogRow extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: product.isLowStock
-                      ? palette.dangerSoft
-                      : palette.surfaceMuted,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: product.isLowStock
-                        ? palette.danger.withValues(alpha: 0.35)
-                        : palette.border,
-                  ),
-                ),
-                child: Text(
-                  product.reservedQuantity > 0
+              Flexible(
+                child: ErpStatusBadge(
+                  icon: product.isLowStock
+                      ? Icons.warning_amber_rounded
+                      : Icons.inventory_2_outlined,
+                  label: product.reservedQuantity > 0
                       ? 'Tersedia: ${product.baseUnit.formatQuantity(product.availableStock)} (Dipesan: ${product.baseUnit.formatQuantity(product.reservedQuantity)})'
                       : 'Stok: ${product.baseUnit.formatQuantity(product.availableStock)}',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
-                    color: product.isLowStock
-                        ? palette.danger
-                        : palette.textSecondary,
-                  ),
+                  color: product.isLowStock
+                      ? palette.danger
+                      : palette.textSecondary,
+                  backgroundColor: product.isLowStock
+                      ? palette.dangerSoft
+                      : palette.surfaceMuted,
                 ),
               ),
             ],
@@ -1072,8 +1112,9 @@ class _ProductCatalogRow extends StatelessWidget {
                   '${CurrencyFormatter.formatIdr(activeOption.price)} / ${activeOption.unit.label}',
                   style: TextStyle(
                     fontSize: 14.5,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w800,
                     color: palette.primary,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
               ),
@@ -1081,10 +1122,10 @@ class _ProductCatalogRow extends StatelessWidget {
               ElevatedButton.icon(
                 onPressed: onAddToCart,
                 style: ElevatedButton.styleFrom(
-                  minimumSize: const Size(0, 38),
+                  minimumSize: const Size(48, 44),
                   padding: const EdgeInsets.symmetric(
                     horizontal: 14,
-                    vertical: 8,
+                    vertical: 10,
                   ),
                 ),
                 icon: const Icon(Icons.add_shopping_cart_rounded, size: 16),
@@ -1136,10 +1177,10 @@ class _CartLineRow extends StatelessWidget {
               ),
             ),
             IconButton(
-              visualDensity: VisualDensity.compact,
+              tooltip: 'Hapus ${item.product.name}',
               icon: Icon(
                 Icons.delete_outline_rounded,
-                size: 18,
+                size: 19,
                 color: palette.danger,
               ),
               onPressed: onRemove,
@@ -1199,12 +1240,13 @@ class _CartLineRow extends StatelessWidget {
               ),
             const SizedBox(width: 8),
             IconButton.outlined(
-              visualDensity: VisualDensity.compact,
+              tooltip: 'Kurangi kuantitas',
               onPressed: onDecrement,
               style: IconButton.styleFrom(
-                side: BorderSide(color: palette.border),
+                minimumSize: const Size(40, 40),
+                side: BorderSide(color: palette.controlBorder),
               ),
-              icon: const Icon(Icons.remove_rounded, size: 15),
+              icon: const Icon(Icons.remove_rounded, size: 16),
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -1214,24 +1256,27 @@ class _CartLineRow extends StatelessWidget {
                   fontWeight: FontWeight.w700,
                   fontSize: 13.5,
                   color: palette.textPrimary,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
             ),
             IconButton.outlined(
-              visualDensity: VisualDensity.compact,
+              tooltip: 'Tambah kuantitas',
               onPressed: onIncrement,
               style: IconButton.styleFrom(
-                side: BorderSide(color: palette.border),
+                minimumSize: const Size(40, 40),
+                side: BorderSide(color: palette.controlBorder),
               ),
-              icon: const Icon(Icons.add_rounded, size: 15),
+              icon: const Icon(Icons.add_rounded, size: 16),
             ),
             const Spacer(),
             Text(
               CurrencyFormatter.formatIdr(item.subtotal),
               style: TextStyle(
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w800,
                 fontSize: 13.5,
                 color: palette.primary,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
           ],
@@ -1258,22 +1303,27 @@ class _FulfillmentOptionButton extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(10),
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 8),
-        decoration: BoxDecoration(
-          color: selected ? palette.primarySoft : palette.background,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: selected ? palette.primary : palette.border,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 44),
+        child: Container(
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+          decoration: BoxDecoration(
+            color: selected ? palette.primarySoft : palette.background,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: selected ? palette.primary : palette.controlBorder,
+              width: selected ? 1.4 : 1,
+            ),
           ),
-        ),
-        child: Text(
-          label,
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-            color: selected ? palette.primary : palette.textPrimary,
+          child: Text(
+            label,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+              color: selected ? palette.primary : palette.textPrimary,
+            ),
           ),
         ),
       ),
@@ -1305,6 +1355,7 @@ class _CheckoutTotalRow extends StatelessWidget {
               fontSize: 13.5,
               fontWeight: FontWeight.w600,
               color: palette.textPrimary,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
         ],
@@ -1355,6 +1406,7 @@ class _MobileCheckoutSummaryBar extends StatelessWidget {
                       fontSize: 16,
                       fontWeight: FontWeight.w800,
                       color: palette.primary,
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
                 ],

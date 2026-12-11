@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:stelliform_mobile/app/config/app_colors.dart';
 import 'package:stelliform_mobile/app/utils/currency_formatter.dart';
 import 'package:stelliform_mobile/app/utils/date_formatter.dart';
+import 'package:stelliform_mobile/core/widgets/loading_indicator.dart';
 import 'package:stelliform_mobile/features/finance/data/models/payroll_model.dart';
 
 /// Opens a scrollable modal bottom sheet displaying digital payslip breakdown
@@ -142,25 +143,10 @@ class _PayrollDetailSheetState extends State<PayrollDetailSheet> {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: statusBg,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        _payroll.status.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: statusColor,
-                        ),
-                      ),
+                    ErpStatusBadge(
+                      label: _payroll.status.label,
+                      color: statusColor,
+                      backgroundColor: statusBg,
                     ),
                   ],
                 ),

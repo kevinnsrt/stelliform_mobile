@@ -187,6 +187,9 @@ class _LoginScreenState extends State<LoginScreen> {
                             textInputAction: TextInputAction.done,
                             onFieldSubmitted: (_) => _handleLogin(),
                             suffixIcon: IconButton(
+                              tooltip: _obscurePassword
+                                  ? 'Tampilkan kata sandi'
+                                  : 'Sembunyikan kata sandi',
                               icon: Icon(
                                 _obscurePassword
                                     ? Icons.visibility_outlined

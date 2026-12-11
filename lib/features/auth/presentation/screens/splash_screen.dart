@@ -5,8 +5,8 @@ import 'package:stelliform_mobile/app/config/app_colors.dart';
 import 'package:stelliform_mobile/app/config/routes.dart';
 import 'package:stelliform_mobile/features/auth/controllers/auth_controller.dart';
 
-/// Minimalist initialization screen checking saved JWT credentials before
-/// routing the employee to their RBAC dashboard or `/login`.
+/// Initialization screen checking saved JWT credentials before routing the
+/// employee to their RBAC home route or `/login`.
 class SplashScreen extends StatefulWidget {
   /// Creates a [SplashScreen].
   const SplashScreen({super.key});
@@ -48,11 +48,11 @@ class _SplashScreenState extends State<SplashScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Container(
-                  width: 64,
-                  height: 64,
+                  width: 60,
+                  height: 60,
                   decoration: BoxDecoration(
                     color: palette.primarySoft,
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(12),
                     border: Border.all(
                       color: palette.primary.withValues(alpha: 0.35),
                     ),
@@ -60,12 +60,13 @@ class _SplashScreenState extends State<SplashScreen> {
                   child: Icon(
                     Icons.construction_rounded,
                     color: palette.primary,
-                    size: 32,
+                    size: 30,
                   ),
                 ),
                 const SizedBox(height: 18),
                 Text(
                   'Dobrak Mandiri ERP',
+                  textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.w800,
@@ -76,6 +77,7 @@ class _SplashScreenState extends State<SplashScreen> {
                 const SizedBox(height: 6),
                 Text(
                   'Enterprise ERP Mobile v1.0.0',
+                  textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w500,
@@ -83,12 +85,30 @@ class _SplashScreenState extends State<SplashScreen> {
                   ),
                 ),
                 const SizedBox(height: 28),
-                SizedBox(
-                  width: 24,
-                  height: 24,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2.5,
-                    color: palette.primary,
+                Semantics(
+                  label: 'Memulihkan sesi kerja karyawan',
+                  liveRegion: true,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(
+                        width: 24,
+                        height: 24,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.5,
+                          color: palette.primary,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        'Memulihkan sesi kerja...',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          color: palette.textMuted,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],

@@ -133,21 +133,14 @@ class _DriverPayrollHistoryScreenState
                   ),
                 )
               else if (slips.isEmpty)
-                Container(
-                  padding: const EdgeInsets.all(24),
-                  decoration: BoxDecoration(
-                    color: palette.surface,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: palette.border),
-                  ),
-                  child: Text(
-                    'Belum ada riwayat slip gaji untuk akun ini.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      color: palette.textSecondary,
-                    ),
-                  ),
+                ErpEmptyState(
+                  icon: Icons.receipt_outlined,
+                  title: 'Belum ada riwayat slip gaji untuk akun ini.',
+                  subtitle:
+                      'Slip gaji yang telah diterbitkan oleh tim Finance akan muncul secara otomatis di halaman ini.',
+                  actionLabel: 'Muat Ulang',
+                  actionIcon: Icons.refresh_rounded,
+                  onAction: controller.fetchMyPayrollHistory,
                 )
               else
                 ...slips.map(
@@ -223,25 +216,10 @@ class _MyPayrollCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: slip.status.softColorFor(palette),
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      slip.status.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: slip.status.colorFor(palette),
-                      ),
-                    ),
+                  ErpStatusBadge(
+                    label: slip.status.label,
+                    color: slip.status.colorFor(palette),
+                    backgroundColor: slip.status.softColorFor(palette),
                   ),
                 ],
               ),

@@ -174,12 +174,30 @@ class _OwnerProcurementScreenState extends State<OwnerProcurementScreen> {
                       message: 'Memuat antrean approval Owner...',
                     )
                   : orders.isEmpty
-                  ? Center(
-                      child: Text(
-                        'Tidak ada PO berstatus Verifikasi Finance menunggu persetujuan.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: palette.textSecondary),
-                      ),
+                  ? ErpEmptyState(
+                      icon: Icons.fact_check_outlined,
+                      title: _showPendingOnly
+                          ? 'Tidak ada PO berstatus Verifikasi Finance menunggu persetujuan.'
+                          : 'Belum ada riwayat Purchase Order.',
+                      subtitle: _showPendingOnly
+                          ? 'PO yang telah diverifikasi oleh tim Finance akan masuk ke antrean ini.'
+                          : 'Daftar seluruh PO dari Gudang akan muncul di sini.',
+                      actionLabel: _showPendingOnly
+                          ? 'Lihat Semua PO'
+                          : 'Muat Ulang',
+                      actionIcon: _showPendingOnly
+                          ? Icons.list_alt_rounded
+                          : Icons.refresh_rounded,
+                      onAction: () {
+                        if (_showPendingOnly) {
+                          setState(() => _showPendingOnly = false);
+                        } else {
+                          procurement.loadAll(
+                            procurementEndpoint: ApiEndpoints.ownerProcurement,
+                            includeSuppliers: false,
+                          );
+                        }
+                      },
                     )
                   : ListView.builder(
                       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),

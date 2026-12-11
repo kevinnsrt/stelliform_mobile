@@ -9,6 +9,7 @@ import 'package:stelliform_mobile/app/config/routes.dart';
 import 'package:stelliform_mobile/app/config/theme_controller.dart';
 import 'package:stelliform_mobile/core/network/api_client.dart';
 import 'package:stelliform_mobile/core/network/api_endpoints.dart';
+import 'package:stelliform_mobile/core/notifications/push_notification_service.dart';
 import 'package:stelliform_mobile/core/widgets/offline_banner.dart';
 import 'package:stelliform_mobile/features/auth/controllers/auth_controller.dart';
 import 'package:stelliform_mobile/features/auth/data/auth_repository.dart';
@@ -29,6 +30,7 @@ import 'package:stelliform_mobile/features/scm/data/scm_repository.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final prefs = await SharedPreferences.getInstance();
+  await PushNotificationService.instance.initialize();
   runApp(DobrakMandiriApp(sharedPreferences: prefs));
 }
 
@@ -158,6 +160,13 @@ class _DobrakMandiriAppState extends State<DobrakMandiriApp> {
       _authController,
       navigatorKey: _navigatorKey,
     );
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      PushNotificationService.instance.setNavigationHandler((route, _) {
+        _router.go(route);
+      });
+    });
   }
 
   void _handleUnauthorized() {
@@ -175,10 +184,13 @@ class _DobrakMandiriAppState extends State<DobrakMandiriApp> {
         ?..hideCurrentSnackBar()
         ..showSnackBar(
           SnackBar(
-            backgroundColor: AppColors.danger,
+            backgroundColor: AppPalette.light.danger,
             content: const Text(
               sessionMessage,
-              style: TextStyle(color: Colors.white),
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
         );
@@ -199,6 +211,7 @@ class _DobrakMandiriAppState extends State<DobrakMandiriApp> {
 
   @override
   void dispose() {
+    PushNotificationService.instance.setNavigationHandler(null);
     _router.dispose();
     _ownerController.dispose();
     _payrollController.dispose();

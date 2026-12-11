@@ -11,7 +11,7 @@ import 'package:stelliform_mobile/features/auth/controllers/auth_controller.dart
 import 'package:stelliform_mobile/features/owner/controllers/owner_controller.dart';
 import 'package:stelliform_mobile/features/owner/data/owner_models.dart';
 
-/// Minimalist executive real-time analytics dashboard for Store Owner.
+/// Executive analytics and operational control screen for Store Owner.
 class OwnerDashboardScreen extends StatefulWidget {
   /// Creates an [OwnerDashboardScreen].
   const OwnerDashboardScreen({super.key});
@@ -72,6 +72,11 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            if (owner.isRefreshing)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: LinearProgressIndicator(color: palette.primary),
+              ),
             if (owner.errorMessage != null) ...[
               ApiErrorBanner(
                 message: owner.errorMessage!,
@@ -79,7 +84,6 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
               ),
               const SizedBox(height: 12),
             ],
-            // Executive Header + Period Filter (flat bordered container)
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
@@ -90,34 +94,22 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'TB. DOBRAK MANDIRI',
-                              style: TextStyle(
-                                color: palette.textPrimary,
-                                fontSize: 15.5,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: -0.2,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              'Ringkasan Real-Time • ${DateFormatter.formatFullDate(snapshot.lastUpdated)}',
-                              style: TextStyle(
-                                color: palette.textSecondary,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
+                  Text(
+                    'TB. DOBRAK MANDIRI',
+                    style: TextStyle(
+                      color: palette.textPrimary,
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.2,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Pembaruan terakhir: ${DateFormatter.formatFullDate(snapshot.lastUpdated)}',
+                    style: TextStyle(
+                      color: palette.textSecondary,
+                      fontSize: 12,
+                    ),
                   ),
                   const SizedBox(height: 12),
                   Wrap(
@@ -125,38 +117,10 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
                     runSpacing: 8,
                     children: AnalyticsPeriod.values.map((period) {
                       final isSelected = owner.selectedPeriod == period;
-                      return InkWell(
-                        borderRadius: BorderRadius.circular(20),
-                        onTap: () => owner.setPeriod(period),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: isSelected
-                                ? palette.primarySoft
-                                : palette.background,
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(
-                              color: isSelected
-                                  ? palette.primary
-                                  : palette.border,
-                            ),
-                          ),
-                          child: Text(
-                            period.label,
-                            style: TextStyle(
-                              color: isSelected
-                                  ? palette.primary
-                                  : palette.textSecondary,
-                              fontWeight: isSelected
-                                  ? FontWeight.w700
-                                  : FontWeight.w500,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ),
+                      return ChoiceChip(
+                        label: Text(period.label),
+                        selected: isSelected,
+                        onSelected: (_) => owner.setPeriod(period),
                       );
                     }).toList(),
                   ),
@@ -165,7 +129,7 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
             ),
             const SizedBox(height: 12),
 
-            // Quick Navigation Buttons
+            // Primary Administration Actions (above the fold on compact mobile screens)
             Row(
               children: [
                 Expanded(
@@ -193,17 +157,29 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
               runSpacing: 8,
               children: [
                 ActionChip(
-                  avatar: const Icon(Icons.fact_check_rounded, size: 16),
+                  avatar: Icon(
+                    Icons.fact_check_rounded,
+                    size: 16,
+                    color: palette.primary,
+                  ),
                   label: const Text('Approval PO'),
                   onPressed: () => context.go(AppRoutes.ownerProcurement),
                 ),
                 ActionChip(
-                  avatar: const Icon(Icons.factory_rounded, size: 16),
+                  avatar: Icon(
+                    Icons.factory_rounded,
+                    size: 16,
+                    color: palette.primary,
+                  ),
                   label: const Text('Master Supplier'),
                   onPressed: () => context.go(AppRoutes.supplierManagement),
                 ),
                 ActionChip(
-                  avatar: const Icon(Icons.groups_rounded, size: 16),
+                  avatar: Icon(
+                    Icons.groups_rounded,
+                    size: 16,
+                    color: palette.primary,
+                  ),
                   label: const Text('Master Pelanggan'),
                   onPressed: () => context.go(AppRoutes.customerManagement),
                 ),
@@ -211,51 +187,75 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
             ),
             const SizedBox(height: 12),
 
-            // 4 Core Executive KPI Cards (flat 10px containers)
-            GridView.count(
-              crossAxisCount: MediaQuery.sizeOf(context).width >= 760 ? 4 : 2,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              mainAxisSpacing: 10,
-              crossAxisSpacing: 10,
-              childAspectRatio: MediaQuery.sizeOf(context).width >= 760
-                  ? 1.35
-                  : 1.18,
-              children: [
-                _ExecutiveKpiCard(
+            // Focal Financial Ledger Panel (hierarchical focal point)
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final sideBySide = constraints.maxWidth >= 520;
+                final revBlock = _PrimaryFinancialBlock(
                   title: 'Gross Revenue',
-                  subtitle: '${snapshot.totalTransactions} transaksi',
                   value: CurrencyFormatter.formatCompactIdr(
                     snapshot.grossRevenue,
                   ),
-                  badgeText: '+${snapshot.revenueGrowthPercent}%',
-                  accentColor: palette.primary,
-                  icon: Icons.trending_up_rounded,
-                ),
-                _ExecutiveKpiCard(
-                  title: 'Net Profit',
                   subtitle:
-                      'Margin ${snapshot.netMarginPercent.toStringAsFixed(1)}%',
+                      '${snapshot.totalTransactions} transaksi (${owner.selectedPeriod.label})',
+                  badgeText: owner.selectedPeriod.label,
+                  accentColor: palette.primary,
+                  icon: Icons.payments_outlined,
+                );
+                final profitBlock = _PrimaryFinancialBlock(
+                  title: 'Net Profit',
                   value: CurrencyFormatter.formatCompactIdr(snapshot.netProfit),
-                  badgeText: 'Laba Bersih',
+                  subtitle:
+                      'Margin bersih ${snapshot.netMarginPercent.toStringAsFixed(1)}%',
+                  badgeText: 'Lihat P&L',
                   accentColor: palette.success,
-                  icon: Icons.account_balance_wallet_rounded,
+                  icon: Icons.account_balance_wallet_outlined,
                   onTap: () => context.go(AppRoutes.pnlReport),
-                ),
-                _ExecutiveKpiCard(
+                );
+
+                if (sideBySide) {
+                  return IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(child: revBlock),
+                        const SizedBox(width: 10),
+                        Expanded(child: profitBlock),
+                      ],
+                    ),
+                  );
+                }
+                return Column(
+                  children: [
+                    revBlock,
+                    const SizedBox(height: 10),
+                    profitBlock,
+                  ],
+                );
+              },
+            ),
+            const SizedBox(height: 10),
+
+            // Secondary Operational Health Row (overflow-safe intrinsic layout)
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final twoCols = constraints.maxWidth >= 320;
+                final deliveriesCard = _OperationalStatCard(
                   title: 'Active Deliveries',
+                  value: '${snapshot.activeDeliveries} Armada',
                   subtitle:
                       '${snapshot.pendingDeliveries} Pending • ${snapshot.inTransitDeliveries} Transit',
-                  value: '${snapshot.activeDeliveries} Armada',
                   badgeText: '${snapshot.deliveredCount} Selesai',
                   accentColor: palette.info,
-                  icon: Icons.local_shipping_rounded,
+                  icon: Icons.local_shipping_outlined,
                   onTap: () => context.go(AppRoutes.deliveryDispatch),
-                ),
-                _ExecutiveKpiCard(
+                );
+                final stockCard = _OperationalStatCard(
                   title: 'Low-Stock Alerts',
-                  subtitle: 'Perlu restock segera',
                   value: '${snapshot.lowStockProducts.length} SKU',
+                  subtitle: snapshot.lowStockProducts.isEmpty
+                      ? 'Seluruh stok di atas minimum'
+                      : 'Perlu pengajuan PO segera',
                   badgeText: snapshot.lowStockProducts.isEmpty
                       ? 'Stok Aman'
                       : 'Kritis',
@@ -264,17 +264,37 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
                       : palette.danger,
                   icon: Icons.warning_amber_rounded,
                   onTap: () => context.go(AppRoutes.stockOpname),
-                ),
-              ],
+                );
+
+                if (!twoCols) {
+                  return Column(
+                    children: [
+                      deliveriesCard,
+                      const SizedBox(height: 10),
+                      stockCard,
+                    ],
+                  );
+                }
+                return IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(child: deliveriesCard),
+                      const SizedBox(width: 10),
+                      Expanded(child: stockCard),
+                    ],
+                  ),
+                );
+              },
             ),
             const SizedBox(height: 12),
 
-            // Low-Stock Alerts Section (flat rows separated by dividers)
+            // Low-Stock Alerts Section
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
                 color: palette.surface,
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: palette.border),
               ),
               child: Column(
@@ -287,8 +307,10 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
                         child: Row(
                           children: [
                             Icon(
-                              Icons.inventory_rounded,
-                              color: palette.danger,
+                              Icons.inventory_2_outlined,
+                              color: snapshot.lowStockProducts.isEmpty
+                                  ? palette.success
+                                  : palette.danger,
                               size: 19,
                             ),
                             const SizedBox(width: 8),
@@ -341,33 +363,24 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
                                   ),
                                 ),
                                 Text(
-                                  'SKU: ${snapshot.lowStockProducts[i].sku} • Batas Min: ${snapshot.lowStockProducts[i].baseUnit.formatQuantity(snapshot.lowStockProducts[i].minStockThreshold)}',
+                                  'SKU: ${snapshot.lowStockProducts[i].sku} • Min: ${snapshot.lowStockProducts[i].baseUnit.formatQuantity(snapshot.lowStockProducts[i].minStockThreshold)}',
                                   style: TextStyle(
                                     fontSize: 11.5,
                                     color: palette.textSecondary,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
                                   ),
                                 ),
                               ],
                             ),
                           ),
                           const SizedBox(width: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: palette.dangerSoft,
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: Text(
-                              'Sisa ${snapshot.lowStockProducts[i].baseUnit.formatQuantity(snapshot.lowStockProducts[i].stockQuantity)}',
-                              style: TextStyle(
-                                color: palette.danger,
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
+                          ErpStatusBadge(
+                            label:
+                                'Sisa ${snapshot.lowStockProducts[i].baseUnit.formatQuantity(snapshot.lowStockProducts[i].stockQuantity)}',
+                            color: palette.danger,
+                            backgroundColor: palette.dangerSoft,
                           ),
                         ],
                       ),
@@ -378,19 +391,19 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
             ),
             const SizedBox(height: 12),
 
-            // Revenue Trend Bar Chart + Payment Mix Section
+            // Revenue vs Expense Bar Chart + Payment Mix Section
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
                 color: palette.surface,
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: palette.border),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Tren Omzet vs Pengeluaran',
+                    'Perbandingan Omzet vs Beban Harian',
                     style: TextStyle(
                       fontSize: 14.5,
                       fontWeight: FontWeight.w700,
@@ -399,17 +412,32 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    'Perbandingan pendapatan harian dengan beban HPP & operasional.',
+                    'Menjawab apakah omzet harian menutup HPP dan biaya operasional.',
                     style: TextStyle(
                       fontSize: 12,
                       color: palette.textSecondary,
                     ),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 14,
+                    runSpacing: 6,
+                    children: [
+                      _ChartLegendDot(
+                        color: palette.primary,
+                        label: 'Omzet Penjualan',
+                      ),
+                      _ChartLegendDot(
+                        color: palette.controlBorder,
+                        label: 'Beban HPP & Operasional',
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
                   _RevenueComparisonBars(points: snapshot.revenueTrend),
                   const Divider(height: 24),
                   Text(
-                    'Komposisi Pembayaran',
+                    'Komposisi Metode Pembayaran',
                     style: TextStyle(
                       fontSize: 13.5,
                       fontWeight: FontWeight.w700,
@@ -426,30 +454,38 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Text(
-                                share.method.label,
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: palette.textPrimary,
+                              Expanded(
+                                child: Text(
+                                  share.method.label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: palette.textPrimary,
+                                  ),
                                 ),
                               ),
+                              const SizedBox(width: 8),
                               Text(
                                 '${share.percentage.toInt()}% (${CurrencyFormatter.formatCompactIdr(share.amount)})',
                                 style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w700,
                                   color: palette.textSecondary,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
                                 ),
                               ),
                             ],
                           ),
                           const SizedBox(height: 4),
                           ClipRRect(
-                            borderRadius: BorderRadius.circular(6),
+                            borderRadius: BorderRadius.circular(4),
                             child: LinearProgressIndicator(
                               value: share.percentage / 100,
-                              minHeight: 6,
+                              minHeight: 7,
                               backgroundColor: palette.surfaceMuted,
                               color: palette.primary,
                             ),
@@ -463,12 +499,12 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
             ),
             const SizedBox(height: 12),
 
-            // Quick Operational Shortcuts
+            // Operational Division Shortcuts
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
                 color: palette.surface,
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: palette.border),
               ),
               child: Column(
@@ -526,8 +562,107 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
   }
 }
 
-class _ExecutiveKpiCard extends StatelessWidget {
-  const _ExecutiveKpiCard({
+class _PrimaryFinancialBlock extends StatelessWidget {
+  const _PrimaryFinancialBlock({
+    required this.title,
+    required this.value,
+    required this.subtitle,
+    required this.badgeText,
+    required this.accentColor,
+    required this.icon,
+    this.onTap,
+  });
+
+  final String title;
+  final String value;
+  final String subtitle;
+  final String badgeText;
+  final Color accentColor;
+  final IconData icon;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppColors.of(context);
+    return Material(
+      color: palette.surface,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: accentColor.withValues(alpha: 0.4),
+              width: 1.2,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(icon, color: accentColor, size: 19),
+                      const SizedBox(width: 6),
+                      Text(
+                        title,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: palette.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: ErpStatusBadge(
+                      label: badgeText,
+                      color: accentColor,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Text(
+                value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 23,
+                  fontWeight: FontWeight.w800,
+                  color: palette.textPrimary,
+                  letterSpacing: -0.4,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: palette.textSecondary,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _OperationalStatCard extends StatelessWidget {
+  const _OperationalStatCard({
     required this.title,
     required this.subtitle,
     required this.value,
@@ -548,85 +683,101 @@ class _ExecutiveKpiCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = AppColors.of(context);
-    return InkWell(
+    return Material(
+      color: palette.surface,
       borderRadius: BorderRadius.circular(10),
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: palette.surface,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: palette.border),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Icon(icon, color: accentColor, size: 20),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: accentColor.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(
-                      badgeText,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w700,
-                        color: accentColor,
-                      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: palette.border),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Icon(icon, color: accentColor, size: 19),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: ErpStatusBadge(
+                      label: badgeText,
+                      color: accentColor,
                     ),
                   ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Text(
+                title,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: palette.textSecondary,
                 ),
-              ],
-            ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: palette.textSecondary,
-                  ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  color: palette.textPrimary,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
-                const SizedBox(height: 2),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    value,
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w800,
-                      color: palette.textPrimary,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 11, color: palette.textMuted),
-                ),
-              ],
-            ),
-          ],
+              ),
+              const SizedBox(height: 2),
+              Text(
+                subtitle,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 11.5, color: palette.textMuted),
+              ),
+            ],
+          ),
         ),
       ),
+    );
+  }
+}
+
+class _ChartLegendDot extends StatelessWidget {
+  const _ChartLegendDot({required this.color, required this.label});
+
+  final Color color;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppColors.of(context);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 10,
+          height: 10,
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(2),
+          ),
+        ),
+        const SizedBox(width: 6),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w600,
+            color: palette.textSecondary,
+          ),
+        ),
+      ],
     );
   }
 }
@@ -639,6 +790,15 @@ class _RevenueComparisonBars extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = AppColors.of(context);
+    if (points.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        child: Text(
+          'Belum ada data tren omzet pada periode ini.',
+          style: TextStyle(fontSize: 12.5, color: palette.textSecondary),
+        ),
+      );
+    }
     final maxRevenue = points.fold<double>(
       1,
       (max, p) => p.revenue > max ? p.revenue : max,
@@ -664,7 +824,7 @@ class _RevenueComparisonBars extends StatelessWidget {
                       height: revHeight.clamp(8, 90),
                       decoration: BoxDecoration(
                         color: palette.primary,
-                        borderRadius: BorderRadius.circular(3),
+                        borderRadius: BorderRadius.circular(2),
                       ),
                     ),
                     const SizedBox(width: 4),
@@ -672,8 +832,8 @@ class _RevenueComparisonBars extends StatelessWidget {
                       width: 10,
                       height: expHeight.clamp(6, 90),
                       decoration: BoxDecoration(
-                        color: palette.border,
-                        borderRadius: BorderRadius.circular(3),
+                        color: palette.controlBorder,
+                        borderRadius: BorderRadius.circular(2),
                       ),
                     ),
                   ],
@@ -681,10 +841,13 @@ class _RevenueComparisonBars extends StatelessWidget {
                 const SizedBox(height: 8),
                 Text(
                   point.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 11,
-                    fontWeight: FontWeight.w500,
+                    fontWeight: FontWeight.w600,
                     color: palette.textSecondary,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
               ],

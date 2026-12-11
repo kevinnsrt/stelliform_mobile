@@ -93,7 +93,13 @@ class _DeliveryDispatchScreenState extends State<DeliveryDispatchScreen> {
       ..showSnackBar(
         SnackBar(
           backgroundColor: palette.success,
-          content: Text(message, style: const TextStyle(color: Colors.white)),
+          content: Text(
+            message,
+            style: TextStyle(
+              color: palette.onSuccess,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
         ),
       );
   }
@@ -204,10 +210,10 @@ class _DeliveryDispatchScreenState extends State<DeliveryDispatchScreen> {
         actions: [
           const ThemeToggleButton(),
           if (!isFinance)
-            TextButton.icon(
+            IconButton(
+              tooltip: 'Stock Opname Gudang',
               onPressed: () => context.go(AppRoutes.stockOpname),
-              icon: const Icon(Icons.inventory_2_outlined, size: 18),
-              label: const Text('Opname'),
+              icon: const Icon(Icons.inventory_2_outlined),
             ),
         ],
       ),
@@ -316,15 +322,32 @@ class _DeliveryDispatchScreenState extends State<DeliveryDispatchScreen> {
               ),
             ),
             const SizedBox(height: 12),
-            if (orders.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 32),
-                child: Center(
-                  child: Text(
-                    'Tidak ada pengiriman pada filter ini.',
-                    style: TextStyle(color: palette.textSecondary),
-                  ),
-                ),
+            if (orders.isEmpty && !scm.isLoading)
+              ErpEmptyState(
+                icon: Icons.local_shipping_outlined,
+                title: 'Tidak ada pengiriman pada filter ini.',
+                subtitle:
+                    _statusFilter != null ||
+                        _searchController.text.trim().isNotEmpty
+                    ? 'Hapus filter status atau kata kunci untuk melihat seluruh tugas antar.'
+                    : 'Tugas pengiriman baru dari Kasir POS akan otomatis muncul di sini.',
+                actionLabel:
+                    _statusFilter != null ||
+                        _searchController.text.trim().isNotEmpty
+                    ? 'Reset Filter'
+                    : 'Muat Ulang',
+                actionIcon:
+                    _statusFilter != null ||
+                        _searchController.text.trim().isNotEmpty
+                    ? Icons.filter_alt_off_rounded
+                    : Icons.refresh_rounded,
+                onAction: () {
+                  setState(() {
+                    _statusFilter = null;
+                    _searchController.clear();
+                  });
+                  _reloadDeliveries();
+                },
               ),
             ...orders.map(
               (order) => InkWell(
@@ -371,23 +394,11 @@ class _DeliveryDispatchScreenState extends State<DeliveryDispatchScreen> {
                           ),
                         ),
                         const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: order.status.softColor,
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Text(
-                            order.status.label,
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
-                              color: order.status.color,
-                            ),
-                          ),
+                        ErpStatusBadge(
+                          label: order.status.label,
+                          icon: order.status.icon,
+                          color: order.status.colorFor(palette),
+                          backgroundColor: order.status.softColorFor(palette),
                         ),
                       ],
                     ),
@@ -423,7 +434,7 @@ class _DeliveryDispatchScreenState extends State<DeliveryDispatchScreen> {
                               ),
                               decoration: BoxDecoration(
                                 color: palette.surfaceMuted,
-                                borderRadius: BorderRadius.circular(20),
+                                borderRadius: BorderRadius.circular(6),
                                 border: Border.all(color: palette.border),
                               ),
                               child: Text(
@@ -599,33 +610,11 @@ class _DeliveryDispatchScreenState extends State<DeliveryDispatchScreen> {
   }) {
     return Align(
       alignment: Alignment.centerLeft,
-      child: Container(
+      child: ErpStatusBadge(
         key: key,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: color.withValues(alpha: 0.35)),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 16, color: color),
-            const SizedBox(width: 6),
-            Flexible(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: color,
-                ),
-              ),
-            ),
-          ],
-        ),
+        label: label,
+        icon: icon,
+        color: color,
       ),
     );
   }

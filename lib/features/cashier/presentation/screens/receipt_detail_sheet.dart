@@ -4,6 +4,7 @@ import 'package:stelliform_mobile/app/config/app_colors.dart';
 import 'package:stelliform_mobile/app/utils/currency_formatter.dart';
 import 'package:stelliform_mobile/app/utils/date_formatter.dart';
 import 'package:stelliform_mobile/core/network/feature_flags.dart';
+import 'package:stelliform_mobile/core/widgets/loading_indicator.dart';
 import 'package:stelliform_mobile/features/cashier/data/models/transaction_model.dart';
 import 'package:stelliform_mobile/features/scm/data/pengiriman_model.dart';
 
@@ -511,25 +512,10 @@ class _ReceiptItemTile extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: statusBg,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    item.statusBarangLabel,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w700,
-                      color: statusColor,
-                    ),
-                  ),
+                ErpStatusBadge(
+                  label: item.statusBarangLabel,
+                  color: statusColor,
+                  backgroundColor: statusBg,
                 ),
               ],
             ),
@@ -698,18 +684,10 @@ class _PaymentMethodPill extends StatelessWidget {
       _ => (palette.surfaceMuted, palette.textSecondary),
     };
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        upper,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: fg),
-      ),
+    return ErpStatusBadge(
+      label: upper,
+      color: fg,
+      backgroundColor: bg,
     );
   }
 }

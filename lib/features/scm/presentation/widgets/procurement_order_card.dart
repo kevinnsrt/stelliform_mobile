@@ -3,6 +3,7 @@ import 'package:stelliform_mobile/app/config/app_colors.dart';
 import 'package:stelliform_mobile/app/utils/currency_formatter.dart';
 import 'package:stelliform_mobile/app/utils/date_formatter.dart';
 import 'package:stelliform_mobile/core/widgets/custom_textfield.dart';
+import 'package:stelliform_mobile/core/widgets/loading_indicator.dart';
 import 'package:stelliform_mobile/features/scm/data/models/procurement_model.dart';
 
 /// Shared validated dialog capturing mandatory rejection notes for PO approvals.
@@ -60,7 +61,7 @@ Future<String?> showProcurementRejectionDialog(
           ElevatedButton(
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.of(context).danger,
-              foregroundColor: Colors.white,
+              foregroundColor: AppColors.of(context).onDanger,
             ),
             onPressed: () {
               final text = noteController.text.trim();
@@ -140,25 +141,10 @@ class ProcurementOrderCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 9,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: status.softColor,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    status.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: status.color,
-                    ),
-                  ),
+                ErpStatusBadge(
+                  label: status.label,
+                  color: status.colorFor(palette),
+                  backgroundColor: status.softColorFor(palette),
                 ),
               ],
             ),
@@ -306,8 +292,8 @@ class _WorkflowAuditTrail extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
             fontSize: 11.5,
-            fontWeight: FontWeight.w600,
-            color: order.status.color,
+            fontWeight: FontWeight.w700,
+            color: order.status.colorFor(palette),
           ),
         ),
         if (order.disetujuiFinanceOleh != null) ...[

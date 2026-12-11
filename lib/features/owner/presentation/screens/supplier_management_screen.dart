@@ -209,6 +209,16 @@ class _SupplierManagementScreenState extends State<SupplierManagementScreen> {
                 controller: _searchController,
                 hintText: 'Cari nama supplier, PIC, atau telepon...',
                 prefixIcon: Icons.search_rounded,
+                suffixIcon: procurement.supplierSearch.isNotEmpty
+                    ? IconButton(
+                        tooltip: 'Hapus pencarian supplier',
+                        icon: const Icon(Icons.close_rounded, size: 18),
+                        onPressed: () {
+                          _searchController.clear();
+                          procurement.setSupplierSearch('');
+                        },
+                      )
+                    : null,
                 onChanged: procurement.setSupplierSearch,
               ),
             ),
@@ -238,15 +248,46 @@ class _SupplierManagementScreenState extends State<SupplierManagementScreen> {
               ),
             ),
             const SizedBox(height: 8),
+            if (procurement.errorMessage != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: ApiErrorBanner(
+                  message: procurement.errorMessage!,
+                  onRetry: procurement.loadAll,
+                ),
+              ),
             Expanded(
               child: procurement.isLoading && items.isEmpty
                   ? const LoadingIndicator(message: 'Memuat daftar supplier...')
                   : items.isEmpty
-                  ? Center(
-                      child: Text(
-                        'Belum ada supplier sesuai filter.',
-                        style: TextStyle(color: palette.textSecondary),
-                      ),
+                  ? ErpEmptyState(
+                      icon: Icons.factory_outlined,
+                      title: 'Belum ada supplier sesuai filter.',
+                      subtitle:
+                          _activeFilter != null ||
+                              procurement.supplierSearch.trim().isNotEmpty
+                          ? 'Hapus filter status atau kata kunci untuk menampilkan seluruh supplier.'
+                          : 'Daftarkan pemasok material bangunan agar Gudang dapat mengajukan PO.',
+                      actionLabel:
+                          _activeFilter != null ||
+                              procurement.supplierSearch.trim().isNotEmpty
+                          ? 'Reset Filter'
+                          : 'Tambah Supplier',
+                      actionIcon:
+                          _activeFilter != null ||
+                              procurement.supplierSearch.trim().isNotEmpty
+                          ? Icons.filter_alt_off_rounded
+                          : Icons.add_business_rounded,
+                      onAction: () {
+                        if (_activeFilter != null ||
+                            procurement.supplierSearch.trim().isNotEmpty) {
+                          _searchController.clear();
+                          procurement.setSupplierSearch('');
+                          setState(() => _activeFilter = null);
+                        } else {
+                          _openSupplierDialog();
+                        }
+                      },
                     )
                   : ListView.builder(
                       padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
@@ -277,31 +318,16 @@ class _SupplierManagementScreenState extends State<SupplierManagementScreen> {
                                         ),
                                       ),
                                       const SizedBox(width: 8),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 8,
-                                          vertical: 3,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: supplier.isActive
-                                              ? palette.successSoft
-                                              : palette.surfaceMuted,
-                                          borderRadius: BorderRadius.circular(
-                                            999,
-                                          ),
-                                        ),
-                                        child: Text(
-                                          supplier.isActive
-                                              ? 'Aktif'
-                                              : 'Nonaktif',
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w700,
-                                            color: supplier.isActive
-                                                ? palette.success
-                                                : palette.textMuted,
-                                          ),
-                                        ),
+                                      ErpStatusBadge(
+                                        label: supplier.isActive
+                                            ? 'Aktif'
+                                            : 'Nonaktif',
+                                        color: supplier.isActive
+                                            ? palette.success
+                                            : palette.textMuted,
+                                        backgroundColor: supplier.isActive
+                                            ? palette.successSoft
+                                            : palette.surfaceMuted,
                                       ),
                                     ],
                                   ),

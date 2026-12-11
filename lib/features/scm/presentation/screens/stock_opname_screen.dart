@@ -23,7 +23,14 @@ class StockOpnameScreen extends StatefulWidget {
 }
 
 class _StockOpnameScreenState extends State<StockOpnameScreen> {
+  final TextEditingController _searchController = TextEditingController();
   String _search = '';
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -235,10 +242,10 @@ class _StockOpnameScreenState extends State<StockOpnameScreen> {
         title: const Text('Stock Opname Gudang'),
         actions: [
           const ThemeToggleButton(),
-          TextButton.icon(
+          IconButton(
+            tooltip: 'Pengantaran & POD Gudang',
             onPressed: () => context.go(AppRoutes.deliveryDispatch),
-            icon: const Icon(Icons.local_shipping_outlined, size: 18),
-            label: const Text('Dispatch'),
+            icon: const Icon(Icons.local_shipping_outlined),
           ),
         ],
       ),
@@ -279,64 +286,145 @@ class _StockOpnameScreenState extends State<StockOpnameScreen> {
           ),
           const SizedBox(height: 12),
           CustomTextField(
+            controller: _searchController,
             hintText: 'Cari material atau kode SKU...',
             prefixIcon: Icons.search_rounded,
+            suffixIcon: _search.isNotEmpty
+                ? IconButton(
+                    tooltip: 'Hapus pencarian SKU',
+                    icon: const Icon(Icons.close_rounded, size: 18),
+                    onPressed: () {
+                      _searchController.clear();
+                      setState(() => _search = '');
+                    },
+                  )
+                : null,
             onChanged: (value) => setState(() => _search = value),
           ),
           const SizedBox(height: 12),
+          if (products.isEmpty && !scm.isLoading)
+            ErpEmptyState(
+              icon: Icons.inventory_2_outlined,
+              title: _search.trim().isNotEmpty
+                  ? 'SKU "$_search" tidak ditemukan.'
+                  : 'Belum ada daftar SKU material di gudang.',
+              subtitle: _search.trim().isNotEmpty
+                  ? 'Periksa ejaan nama material atau kode SKU.'
+                  : 'Muat ulang data gudang untuk mengambil daftar stok.',
+              actionLabel: _search.trim().isNotEmpty
+                  ? 'Reset Pencarian'
+                  : 'Muat Ulang Stok',
+              actionIcon: _search.trim().isNotEmpty
+                  ? Icons.clear_all_rounded
+                  : Icons.refresh_rounded,
+              onAction: () {
+                if (_search.trim().isNotEmpty) {
+                  _searchController.clear();
+                  setState(() => _search = '');
+                } else {
+                  scm.loadWarehouseData(includeDeliveries: false);
+                }
+              },
+            ),
           ...products.map(
             (product) => Container(
               margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
                 color: palette.surface,
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: palette.border),
               ),
-              child: ListTile(
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 8,
-                ),
-                leading: CircleAvatar(
-                  backgroundColor: product.isLowStock
-                      ? palette.dangerSoft
-                      : palette.primarySoft,
-                  child: Icon(
-                    product.isLowStock
-                        ? Icons.warning_amber_rounded
-                        : Icons.inventory_2_rounded,
-                    color: product.isLowStock
-                        ? palette.danger
-                        : palette.primary,
-                    size: 20,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 38,
+                        height: 38,
+                        decoration: BoxDecoration(
+                          color: product.isLowStock
+                              ? palette.dangerSoft
+                              : palette.primarySoft,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Icon(
+                          product.isLowStock
+                              ? Icons.warning_amber_rounded
+                              : Icons.inventory_2_rounded,
+                          color: product.isLowStock
+                              ? palette.danger
+                              : palette.primary,
+                          size: 19,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              product.name,
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 14,
+                                color: palette.textPrimary,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'SKU: ${product.sku} • Min: ${product.baseUnit.formatQuantity(product.minStockThreshold)}',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: palette.textSecondary,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      ErpStatusBadge(
+                        label: product.isLowStock ? 'Menipis' : 'Normal',
+                        color: product.isLowStock
+                            ? palette.danger
+                            : palette.success,
+                        backgroundColor: product.isLowStock
+                            ? palette.dangerSoft
+                            : palette.successSoft,
+                      ),
+                    ],
                   ),
-                ),
-                title: Text(
-                  product.name,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 14,
-                    color: palette.textPrimary,
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          product.reservedQuantity > 0
+                              ? 'Sistem: ${product.baseUnit.formatQuantity(product.stockQuantity)} • Dipesan: ${product.baseUnit.formatQuantity(product.reservedQuantity)} • Tersedia: ${product.baseUnit.formatQuantity(product.availableStock)}'
+                              : 'Stok Sistem: ${product.baseUnit.formatQuantity(product.stockQuantity)}',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: palette.textPrimary,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      CustomButton(
+                        label: 'Opname',
+                        isFullWidth: false,
+                        variant: CustomButtonVariant.secondary,
+                        onPressed: () => _openOpnameDialog(product),
+                      ),
+                    ],
                   ),
-                ),
-                subtitle: Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(
-                    product.reservedQuantity > 0
-                        ? 'SKU: ${product.sku} • Sistem: ${product.baseUnit.formatQuantity(product.stockQuantity)} • Dipesan: ${product.baseUnit.formatQuantity(product.reservedQuantity)} • Tersedia: ${product.baseUnit.formatQuantity(product.availableStock)} (Min ${product.baseUnit.formatQuantity(product.minStockThreshold)})'
-                        : 'SKU: ${product.sku} • Sistem: ${product.baseUnit.formatQuantity(product.stockQuantity)} (Min ${product.baseUnit.formatQuantity(product.minStockThreshold)})',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: palette.textSecondary,
-                    ),
-                  ),
-                ),
-                trailing: CustomButton(
-                  label: 'Opname',
-                  isFullWidth: false,
-                  variant: CustomButtonVariant.secondary,
-                  onPressed: () => _openOpnameDialog(product),
-                ),
+                ],
               ),
             ),
           ),
@@ -472,6 +560,7 @@ class _MetricBanner extends StatelessWidget {
               fontSize: 18,
               fontWeight: FontWeight.w800,
               color: color,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
         ],

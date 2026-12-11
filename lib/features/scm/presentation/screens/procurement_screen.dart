@@ -134,13 +134,37 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    'Ajukan Purchase Order (PO) Baru',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      color: palette.textPrimary,
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: palette.border,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
                     ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Ajukan Purchase Order (PO) Baru',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: palette.textPrimary,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Tutup formulir PO',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () =>
+                            Navigator.of(sheetContext).pop(false),
+                        icon: const Icon(Icons.close_rounded),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 4),
                   Text(
@@ -276,6 +300,7 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
                                   ),
                                 ),
                                 IconButton(
+                                  tooltip: 'Hapus item dari PO',
                                   visualDensity: VisualDensity.compact,
                                   icon: Icon(
                                     Icons.delete_outline_rounded,
@@ -475,7 +500,6 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
   @override
   Widget build(BuildContext context) {
     final procurement = context.watch<ProcurementController>();
-    final palette = AppColors.of(context);
     final orders = _statusFilter == null
         ? procurement.allOrders
         : procurement.allOrders
@@ -545,11 +569,25 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
               child: procurement.isLoading && orders.isEmpty
                   ? const LoadingIndicator(message: 'Memuat pengajuan PO...')
                   : orders.isEmpty
-                  ? Center(
-                      child: Text(
-                        'Belum ada pengajuan pengadaan pada filter ini.',
-                        style: TextStyle(color: palette.textSecondary),
-                      ),
+                  ? ErpEmptyState(
+                      icon: Icons.assignment_outlined,
+                      title: 'Belum ada pengajuan pengadaan pada filter ini.',
+                      subtitle: _statusFilter != null
+                          ? 'Tampilkan semua status PO atau buat pengajuan baru ke supplier.'
+                          : 'Ajukan Purchase Order baru saat stok material mendekati batas minimum.',
+                      actionLabel: _statusFilter != null
+                          ? 'Reset Filter'
+                          : 'Ajukan PO Baru',
+                      actionIcon: _statusFilter != null
+                          ? Icons.filter_alt_off_rounded
+                          : Icons.add_shopping_cart_rounded,
+                      onAction: () {
+                        if (_statusFilter != null) {
+                          setState(() => _statusFilter = null);
+                        } else {
+                          _openCreatePoModal();
+                        }
+                      },
                     )
                   : ListView.builder(
                       padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),

@@ -7,6 +7,7 @@ import 'package:stelliform_mobile/app/utils/currency_formatter.dart';
 import 'package:stelliform_mobile/app/utils/date_formatter.dart';
 import 'package:stelliform_mobile/core/network/feature_flags.dart';
 import 'package:stelliform_mobile/core/widgets/custom_button.dart';
+import 'package:stelliform_mobile/core/widgets/loading_indicator.dart';
 import 'package:stelliform_mobile/features/cashier/controllers/cashier_controller.dart';
 import 'package:stelliform_mobile/features/cashier/data/cashier_models.dart';
 
@@ -24,7 +25,6 @@ class ReceiptScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cashier = context.watch<CashierController>();
-    final palette = AppColors.of(context);
     final activeReceipt = receipt ?? cashier.resolveReceipt(invoiceNumber);
 
     return Scaffold(
@@ -41,35 +41,14 @@ class ReceiptScreen extends StatelessWidget {
       ),
       drawer: const ErpNavigationDrawer(currentPath: AppRoutes.receipt),
       body: activeReceipt == null
-          ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.receipt_long_outlined,
-                      size: 52,
-                      color: palette.textMuted,
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      'Belum ada struk transaksi yang dipilih.',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: palette.textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    CustomButton(
-                      label: 'Buat Transaksi POS',
-                      isFullWidth: false,
-                      onPressed: () => context.go(AppRoutes.posCheckout),
-                    ),
-                  ],
-                ),
-              ),
+          ? ErpEmptyState(
+              icon: Icons.receipt_long_outlined,
+              title: 'Belum ada struk transaksi yang dipilih.',
+              subtitle:
+                  'Selesaikan pembayaran di Kasir POS atau buka riwayat transaksi untuk melihat struk.',
+              actionLabel: 'Buat Transaksi POS',
+              actionIcon: Icons.point_of_sale_rounded,
+              onAction: () => context.go(AppRoutes.posCheckout),
             )
           : Center(
               child: SingleChildScrollView(
@@ -187,23 +166,12 @@ class _ReceiptCard extends StatelessWidget {
                   ],
                 ),
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 5,
-                ),
-                decoration: BoxDecoration(
-                  color: isDelivery ? palette.infoSoft : palette.successSoft,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  receipt.fulfillmentType.label,
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
-                    color: isDelivery ? palette.info : palette.success,
-                  ),
-                ),
+              ErpStatusBadge(
+                label: receipt.fulfillmentType.label,
+                color: isDelivery ? palette.info : palette.success,
+                backgroundColor: isDelivery
+                    ? palette.infoSoft
+                    : palette.successSoft,
               ),
             ],
           ),
@@ -287,6 +255,7 @@ class _ReceiptCard extends StatelessWidget {
                         fontSize: 13.5,
                         fontWeight: FontWeight.w700,
                         color: palette.textPrimary,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ],
@@ -400,6 +369,7 @@ class _SummaryRow extends StatelessWidget {
               fontSize: isTotal ? 16 : 13.5,
               fontWeight: FontWeight.w700,
               color: isTotal ? palette.primary : palette.textPrimary,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
         ],

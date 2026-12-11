@@ -20,7 +20,7 @@ abstract final class ApiEndpoints {
   static const String categories = '/kategori';
   static String categoryById(int categoryId) => '/kategori/$categoryId';
 
-  // 3. Kasir — Pelanggan & Pesanan
+  // 3. Kasir: Pelanggan & Pesanan
   static const String customers = '/kasir/pelanggan';
   static String customerById(int customerId) => '/kasir/pelanggan/$customerId';
   static String customerHistory(int customerId) =>
@@ -43,7 +43,7 @@ abstract final class ApiEndpoints {
       '/kasir/pesanan/$orderId/biaya-angkut';
   static String submitDeliveryPod(int orderId) => '/kasir/pesanan/$orderId/pod';
 
-  // 5-8. Gudang — Supplier, Pengeluaran, Opname, Kartu Stok
+  // 5-8. Gudang: Supplier, Pengeluaran, Opname, Kartu Stok
   static const String suppliers = '/gudang/supplier';
   static String supplierById(int supplierId) => '/gudang/supplier/$supplierId';
 

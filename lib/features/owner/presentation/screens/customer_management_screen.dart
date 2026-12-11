@@ -187,6 +187,16 @@ class _CustomerManagementScreenState extends State<CustomerManagementScreen> {
                 controller: _searchController,
                 hintText: 'Cari nama pelanggan, telepon, atau alamat...',
                 prefixIcon: Icons.search_rounded,
+                suffixIcon: owner.customerSearch.isNotEmpty
+                    ? IconButton(
+                        tooltip: 'Hapus pencarian pelanggan',
+                        icon: const Icon(Icons.close_rounded, size: 18),
+                        onPressed: () {
+                          _searchController.clear();
+                          owner.setCustomerSearch('');
+                        },
+                      )
+                    : null,
                 onChanged: owner.setCustomerSearch,
               ),
             ),
@@ -216,15 +226,46 @@ class _CustomerManagementScreenState extends State<CustomerManagementScreen> {
               ),
             ),
             const SizedBox(height: 8),
+            if (owner.errorMessage != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: ApiErrorBanner(
+                  message: owner.errorMessage!,
+                  onRetry: owner.loadCustomers,
+                ),
+              ),
             Expanded(
               child: owner.isCustomersLoading && items.isEmpty
                   ? const LoadingIndicator(message: 'Memuat data pelanggan...')
                   : items.isEmpty
-                  ? Center(
-                      child: Text(
-                        'Belum ada pelanggan sesuai filter.',
-                        style: TextStyle(color: palette.textSecondary),
-                      ),
+                  ? ErpEmptyState(
+                      icon: Icons.groups_outlined,
+                      title: 'Belum ada pelanggan sesuai filter.',
+                      subtitle:
+                          _activeFilter != null ||
+                              owner.customerSearch.trim().isNotEmpty
+                          ? 'Hapus filter status atau pencarian untuk menampilkan seluruh pelanggan.'
+                          : 'Tambahkan kontraktor atau pelanggan proyek untuk mempercepat checkout POS.',
+                      actionLabel:
+                          _activeFilter != null ||
+                              owner.customerSearch.trim().isNotEmpty
+                          ? 'Reset Filter'
+                          : 'Tambah Pelanggan',
+                      actionIcon:
+                          _activeFilter != null ||
+                              owner.customerSearch.trim().isNotEmpty
+                          ? Icons.filter_alt_off_rounded
+                          : Icons.person_add_alt_1_rounded,
+                      onAction: () {
+                        if (_activeFilter != null ||
+                            owner.customerSearch.trim().isNotEmpty) {
+                          _searchController.clear();
+                          owner.setCustomerSearch('');
+                          setState(() => _activeFilter = null);
+                        } else {
+                          _openCustomerDialog();
+                        }
+                      },
                     )
                   : ListView.builder(
                       padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
@@ -255,31 +296,16 @@ class _CustomerManagementScreenState extends State<CustomerManagementScreen> {
                                         ),
                                       ),
                                       const SizedBox(width: 8),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 8,
-                                          vertical: 3,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: customer.isActive
-                                              ? palette.successSoft
-                                              : palette.surfaceMuted,
-                                          borderRadius: BorderRadius.circular(
-                                            999,
-                                          ),
-                                        ),
-                                        child: Text(
-                                          customer.isActive
-                                              ? 'Aktif'
-                                              : 'Nonaktif',
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w700,
-                                            color: customer.isActive
-                                                ? palette.success
-                                                : palette.textMuted,
-                                          ),
-                                        ),
+                                      ErpStatusBadge(
+                                        label: customer.isActive
+                                            ? 'Aktif'
+                                            : 'Nonaktif',
+                                        color: customer.isActive
+                                            ? palette.success
+                                            : palette.textMuted,
+                                        backgroundColor: customer.isActive
+                                            ? palette.successSoft
+                                            : palette.surfaceMuted,
                                       ),
                                     ],
                                   ),

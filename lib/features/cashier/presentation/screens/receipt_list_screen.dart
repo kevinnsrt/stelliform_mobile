@@ -142,56 +142,24 @@ class _ReceiptListScreenState extends State<ReceiptListScreen> {
 
     if (transactions.isEmpty) {
       final hasQuery = cashier.historySearchQuery.trim().isNotEmpty;
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                Icons.receipt_long_outlined,
-                size: 48,
-                color: palette.textMuted,
-              ),
-              const SizedBox(height: 12),
-              Text(
-                hasQuery
-                    ? 'Struk "${cashier.historySearchQuery}" tidak ditemukan.'
-                    : 'Belum ada riwayat transaksi POS.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 14.5,
-                  fontWeight: FontWeight.w600,
-                  color: palette.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                hasQuery
-                    ? 'Coba periksa kembali nomor struk atau nama pelanggan.'
-                    : 'Transaksi yang selesai di Kasir POS akan muncul di sini.',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12.5, color: palette.textSecondary),
-              ),
-              const SizedBox(height: 16),
-              OutlinedButton.icon(
-                onPressed: () {
-                  if (hasQuery) {
-                    _searchController.clear();
-                    cashier.setHistorySearchQuery('');
-                  } else {
-                    cashier.fetchTransactionHistory();
-                  }
-                },
-                icon: Icon(
-                  hasQuery ? Icons.clear_all_rounded : Icons.refresh_rounded,
-                  size: 18,
-                ),
-                label: Text(hasQuery ? 'Reset Pencarian' : 'Muat Ulang'),
-              ),
-            ],
-          ),
-        ),
+      return ErpEmptyState(
+        icon: Icons.receipt_long_outlined,
+        title: hasQuery
+            ? 'Struk "${cashier.historySearchQuery}" tidak ditemukan.'
+            : 'Belum ada riwayat transaksi POS.',
+        subtitle: hasQuery
+            ? 'Periksa kembali nomor struk atau nama pelanggan.'
+            : 'Transaksi yang diselesaikan di Kasir POS akan tercatat di sini.',
+        actionLabel: hasQuery ? 'Reset Pencarian' : 'Muat Ulang',
+        actionIcon: hasQuery ? Icons.clear_all_rounded : Icons.refresh_rounded,
+        onAction: () {
+          if (hasQuery) {
+            _searchController.clear();
+            cashier.setHistorySearchQuery('');
+          } else {
+            cashier.fetchTransactionHistory();
+          }
+        },
       );
     }
 
@@ -263,25 +231,10 @@ class _TransactionHistoryCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 9,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: badgeBg,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      transaction.jenisPembayaran,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: badgeFg,
-                      ),
-                    ),
+                  ErpStatusBadge(
+                    label: transaction.jenisPembayaran,
+                    color: badgeFg,
+                    backgroundColor: badgeBg,
                   ),
                 ],
               ),
@@ -335,7 +288,7 @@ class _TransactionHistoryCard extends StatelessWidget {
                     ),
                     decoration: BoxDecoration(
                       color: palette.surfaceMuted,
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(6),
                       border: Border.all(color: palette.border),
                     ),
                     child: Text(
@@ -346,6 +299,7 @@ class _TransactionHistoryCard extends StatelessWidget {
                         fontSize: 11.5,
                         fontWeight: FontWeight.w600,
                         color: palette.textSecondary,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ),

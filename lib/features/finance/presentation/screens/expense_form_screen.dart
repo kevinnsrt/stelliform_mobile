@@ -94,10 +94,10 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
         title: const Text('Catat Pengeluaran Operasional'),
         actions: [
           const ThemeToggleButton(),
-          TextButton.icon(
+          IconButton(
+            tooltip: 'Laporan Laba Rugi',
             onPressed: () => context.go(AppRoutes.pnlReport),
-            icon: const Icon(Icons.assessment_outlined, size: 18),
-            label: const Text('Laba Rugi'),
+            icon: const Icon(Icons.assessment_outlined),
           ),
         ],
       ),
@@ -105,6 +105,18 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (finance.isLoading)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: LinearProgressIndicator(color: palette.primary),
+            ),
+          if (finance.errorMessage != null) ...[
+            ApiErrorBanner(
+              message: finance.errorMessage!,
+              onRetry: finance.loadFinanceData,
+            ),
+            const SizedBox(height: 12),
+          ],
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
@@ -146,12 +158,17 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
                   const SizedBox(height: 6),
                   DropdownButtonFormField<ExpenseCategory>(
                     initialValue: _selectedCategory,
+                    isExpanded: true,
                     decoration: const InputDecoration(),
                     items: ExpenseCategory.values
                         .map(
                           (cat) => DropdownMenuItem(
                             value: cat,
-                            child: Text(cat.label),
+                            child: Text(
+                              cat.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                         )
                         .toList(),
@@ -219,11 +236,19 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
                 style: TextStyle(
                   fontWeight: FontWeight.w700,
                   color: palette.danger,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
             ],
           ),
           const SizedBox(height: 10),
+          if (finance.expenses.isEmpty && !finance.isLoading)
+            const ErpEmptyState(
+              icon: Icons.receipt_long_outlined,
+              title: 'Belum ada pengeluaran operasional tercatat.',
+              subtitle:
+                  'Biaya solar armada, listrik toko, dan perlengkapan yang disimpan akan muncul di buku kas ini.',
+            ),
           ...finance.expenses.map(
             (expense) => Container(
               margin: const EdgeInsets.only(bottom: 10),
@@ -233,8 +258,13 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
                 border: Border.all(color: palette.border),
               ),
               child: ListTile(
-                leading: CircleAvatar(
-                  backgroundColor: palette.dangerSoft,
+                leading: Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: palette.dangerSoft,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
                   child: Icon(
                     expense.category.icon,
                     color: palette.danger,
@@ -258,6 +288,7 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
                   style: TextStyle(
                     fontWeight: FontWeight.w700,
                     color: palette.danger,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
               ),

@@ -431,13 +431,22 @@ class ErpNavigationDrawer extends StatelessWidget {
     }
 
     final destinations = RbacGuard.accessibleDestinationsFor(user.role);
+    final grouped = <String, List<ErpRouteDestination>>{};
+    for (final dest in destinations) {
+      grouped.putIfAbsent(dest.groupLabel, () => []).add(dest);
+    }
 
     return Drawer(
       child: Column(
         children: [
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.fromLTRB(18, 46, 18, 18),
+            padding: EdgeInsets.fromLTRB(
+              18,
+              MediaQuery.paddingOf(context).top + 18,
+              18,
+              16,
+            ),
             decoration: BoxDecoration(
               color: palette.surfaceMuted,
               border: Border(bottom: BorderSide(color: palette.border)),
@@ -447,9 +456,16 @@ class ErpNavigationDrawer extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    CircleAvatar(
-                      radius: 20,
-                      backgroundColor: palette.primarySoft,
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: palette.primarySoft,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: palette.primary.withValues(alpha: 0.35),
+                        ),
+                      ),
                       child: Icon(
                         user.role.icon,
                         color: palette.primary,
@@ -466,16 +482,19 @@ class ErpNavigationDrawer extends StatelessWidget {
                             style: TextStyle(
                               color: palette.textPrimary,
                               fontWeight: FontWeight.w700,
-                              fontSize: 15,
+                              fontSize: 14.5,
                             ),
+                            maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
+                          const SizedBox(height: 1),
                           Text(
                             user.email,
                             style: TextStyle(
                               color: palette.textSecondary,
                               fontSize: 12,
                             ),
+                            maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
                         ],
@@ -486,16 +505,18 @@ class ErpNavigationDrawer extends StatelessWidget {
                 const SizedBox(height: 12),
                 Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
+                    horizontal: 8,
                     vertical: 4,
                   ),
                   decoration: BoxDecoration(
                     color: palette.surface,
-                    borderRadius: BorderRadius.circular(20),
+                    borderRadius: BorderRadius.circular(6),
                     border: Border.all(color: palette.border),
                   ),
                   child: Text(
-                    'Role: ${user.role.label} • ${user.branchName}',
+                    '${user.role.label} • ${user.branchName}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: palette.textSecondary,
                       fontSize: 11.5,
@@ -507,69 +528,35 @@ class ErpNavigationDrawer extends StatelessWidget {
             ),
           ),
           Expanded(
-            child: ListView.builder(
+            child: ListView(
               padding: const EdgeInsets.symmetric(vertical: 8),
-              itemCount: destinations.length,
-              itemBuilder: (context, index) {
-                final item = destinations[index];
-                final isSelected = item.path == currentPath;
-                return Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 2,
-                  ),
-                  child: ListTile(
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                      side: isSelected
-                          ? BorderSide(
-                              color: palette.primary.withValues(alpha: 0.35),
-                            )
-                          : BorderSide.none,
-                    ),
-                    leading: Icon(
-                      item.icon,
-                      size: 20,
-                      color: isSelected
-                          ? palette.primary
-                          : palette.textSecondary,
-                    ),
-                    title: Text(
-                      item.title,
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: isSelected
-                            ? FontWeight.w700
-                            : FontWeight.w500,
-                        color: isSelected
-                            ? palette.primary
-                            : palette.textPrimary,
-                      ),
-                    ),
-                    subtitle: Text(
-                      item.groupLabel,
+              children: [
+                for (final entry in grouped.entries) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(18, 10, 18, 4),
+                    child: Text(
+                      entry.key,
                       style: TextStyle(
                         fontSize: 11.5,
-                        color: palette.textSecondary,
+                        fontWeight: FontWeight.w700,
+                        color: palette.textMuted,
+                        letterSpacing: 0.2,
                       ),
                     ),
-                    selected: isSelected,
-                    selectedTileColor: palette.primarySoft,
-                    onTap: () {
-                      Navigator.of(context).pop();
-                      if (!isSelected) {
-                        context.go(item.path);
-                      }
-                    },
                   ),
-                );
-              },
+                  for (final item in entry.value)
+                    _DrawerDestinationTile(
+                      item: item,
+                      isSelected: item.path == currentPath,
+                    ),
+                ],
+              ],
             ),
           ),
           const Divider(),
           if (themeController != null)
-            ListTile(
-              leading: Icon(
+            SwitchListTile(
+              secondary: Icon(
                 themeController.isDarkMode
                     ? Icons.light_mode_outlined
                     : Icons.dark_mode_outlined,
@@ -584,11 +571,8 @@ class ErpNavigationDrawer extends StatelessWidget {
                   color: palette.textPrimary,
                 ),
               ),
-              trailing: Switch(
-                value: themeController.isDarkMode,
-                onChanged: (_) => themeController.toggleTheme(),
-              ),
-              onTap: themeController.toggleTheme,
+              value: themeController.isDarkMode,
+              onChanged: (_) => themeController.toggleTheme(),
             ),
           SafeArea(
             top: false,
@@ -606,7 +590,7 @@ class ErpNavigationDrawer extends StatelessWidget {
                     style: TextStyle(
                       color: palette.danger,
                       fontSize: 13.5,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                   onTap: () async {
@@ -619,6 +603,86 @@ class ErpNavigationDrawer extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _DrawerDestinationTile extends StatelessWidget {
+  const _DrawerDestinationTile({
+    required this.item,
+    required this.isSelected,
+  });
+
+  final ErpRouteDestination item;
+  final bool isSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+      child: Material(
+        color: isSelected ? palette.primarySoft : Colors.transparent,
+        borderRadius: BorderRadius.circular(8),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: () {
+            Navigator.of(context).pop();
+            if (!isSelected) {
+              context.go(item.path);
+            }
+          },
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 46),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(8),
+                border: isSelected
+                    ? Border.all(
+                        color: palette.primary.withValues(alpha: 0.38),
+                      )
+                    : null,
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 3,
+                    height: 20,
+                    decoration: BoxDecoration(
+                      color: isSelected ? palette.primary : Colors.transparent,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Icon(
+                    item.icon,
+                    size: 19,
+                    color: isSelected ? palette.primary : palette.textSecondary,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      item.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: isSelected
+                            ? FontWeight.w700
+                            : FontWeight.w500,
+                        color: isSelected
+                            ? palette.primary
+                            : palette.textPrimary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
