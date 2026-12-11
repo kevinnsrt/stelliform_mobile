@@ -73,17 +73,6 @@ class AuthRepository {
     ),
     _SeedAccount(
       user: const AuthUser(
-        id: 'USR-004',
-        name: 'Dedi Kurniawan',
-        email: 'kurir@dobrakmandiri.id',
-        role: UserRole.kurir,
-        branchName: 'Armada Engkel B 9421 DM',
-        phone: '0815-6632-4411',
-      ),
-      password: 'password123',
-    ),
-    _SeedAccount(
-      user: const AuthUser(
         id: 'USR-005',
         name: 'Nadia Permata',
         email: 'finance@dobrakmandiri.id',

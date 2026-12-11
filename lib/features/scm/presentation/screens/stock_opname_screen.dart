@@ -8,8 +8,10 @@ import 'package:stelliform_mobile/core/widgets/custom_button.dart';
 import 'package:stelliform_mobile/core/widgets/custom_textfield.dart';
 import 'package:stelliform_mobile/core/widgets/loading_indicator.dart';
 import 'package:stelliform_mobile/features/auth/controllers/auth_controller.dart';
+import 'package:stelliform_mobile/features/auth/data/auth_models.dart';
 import 'package:stelliform_mobile/features/cashier/data/cashier_models.dart';
 import 'package:stelliform_mobile/features/scm/controllers/scm_controller.dart';
+import 'package:stelliform_mobile/features/scm/data/scm_models.dart';
 
 /// Minimalist warehouse Stock Opname screen for Staff Gudang.
 class StockOpnameScreen extends StatefulWidget {
@@ -124,7 +126,86 @@ class _StockOpnameScreenState extends State<StockOpnameScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          'Stok ${product.name} diperbarui menjadi ${product.baseUnit.formatQuantity(parsedStock)}.',
+          'Hasil hitung ${product.name} (${product.baseUnit.formatQuantity(parsedStock)}) disimpan (DIHITUNG) dan menunggu persetujuan Finance/Owner.',
+        ),
+      ),
+    );
+  }
+
+  Future<void> _approveOpname(StockOpnameRecord record) async {
+    final opnameId = record.opnameId;
+    if (opnameId == null) return;
+    final scm = context.read<ScmController>();
+    final ok = await scm.approveStockOpname(opnameId);
+    if (!mounted) return;
+    if (!ok) {
+      ApiErrorFeedback.showSnackBar(
+        context,
+        scm.lastException ?? scm.errorMessage,
+        fallbackMessage: 'Gagal menyetujui sesi Stock Opname.',
+      );
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Opname ${record.documentNumber ?? record.productName} disetujui dan stok diperbarui.',
+        ),
+      ),
+    );
+  }
+
+  Future<void> _cancelOpname(StockOpnameRecord record) async {
+    final opnameId = record.opnameId;
+    if (opnameId == null) return;
+    final reasonController = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('Batalkan ${record.documentNumber ?? 'Opname'}'),
+        content: CustomTextField(
+          controller: reasonController,
+          label: 'Alasan Pembatalan',
+          hintText: 'Mis. Perlu hitung ulang fisik',
+          maxLines: 2,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Tutup'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Batalkan Opname'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    final reason = reasonController.text.trim();
+    if (reason.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Alasan pembatalan wajib diisi.')),
+      );
+      return;
+    }
+
+    final scm = context.read<ScmController>();
+    final ok = await scm.cancelStockOpname(opnameId, reason: reason);
+    if (!mounted) return;
+    if (!ok) {
+      ApiErrorFeedback.showSnackBar(
+        context,
+        scm.lastException ?? scm.errorMessage,
+        fallbackMessage: 'Gagal membatalkan sesi Stock Opname.',
+      );
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Opname ${record.documentNumber ?? record.productName} dibatalkan.',
         ),
       ),
     );
@@ -133,6 +214,9 @@ class _StockOpnameScreenState extends State<StockOpnameScreen> {
   @override
   Widget build(BuildContext context) {
     final scm = context.watch<ScmController>();
+    final currentRole = context.watch<AuthController>().currentRole;
+    final canApproveOpname =
+        currentRole == UserRole.finance || currentRole == UserRole.owner;
     final palette = AppColors.of(context);
     final products = scm.inventoryProducts
         .where((item) {
@@ -238,7 +322,9 @@ class _StockOpnameScreenState extends State<StockOpnameScreen> {
                 subtitle: Padding(
                   padding: const EdgeInsets.only(top: 4),
                   child: Text(
-                    'SKU: ${product.sku} • Sistem: ${product.baseUnit.formatQuantity(product.stockQuantity)} (Min ${product.baseUnit.formatQuantity(product.minStockThreshold)})',
+                    product.reservedQuantity > 0
+                        ? 'SKU: ${product.sku} • Sistem: ${product.baseUnit.formatQuantity(product.stockQuantity)} • Dipesan: ${product.baseUnit.formatQuantity(product.reservedQuantity)} • Tersedia: ${product.baseUnit.formatQuantity(product.availableStock)} (Min ${product.baseUnit.formatQuantity(product.minStockThreshold)})'
+                        : 'SKU: ${product.sku} • Sistem: ${product.baseUnit.formatQuantity(product.stockQuantity)} (Min ${product.baseUnit.formatQuantity(product.minStockThreshold)})',
                     style: TextStyle(
                       fontSize: 12,
                       color: palette.textSecondary,
@@ -279,19 +365,66 @@ class _StockOpnameScreenState extends State<StockOpnameScreen> {
                     i++
                   ) ...[
                     if (i > 0) const Divider(),
-                    ListTile(
-                      dense: true,
-                      title: Text(
-                        '${scm.opnameHistory[i].productName} (${scm.opnameHistory[i].discrepancy >= 0 ? '+' : ''}${scm.opnameHistory[i].discrepancy.toStringAsFixed(1)} ${scm.opnameHistory[i].unitLabel})',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w600,
-                          color: palette.textPrimary,
-                        ),
-                      ),
-                      subtitle: Text(
-                        '${scm.opnameHistory[i].reason} • Oleh ${scm.opnameHistory[i].checkedBy} (${DateFormatter.formatDateTime(scm.opnameHistory[i].checkedAt)})',
-                        style: TextStyle(color: palette.textSecondary),
-                      ),
+                    Builder(
+                      builder: (context) {
+                        final entry = scm.opnameHistory[i];
+                        final showActions =
+                            canApproveOpname &&
+                            entry.opnameId != null &&
+                            entry.isCounted;
+                        return ListTile(
+                          dense: true,
+                          title: Text(
+                            '${entry.productName} (${entry.discrepancy >= 0 ? '+' : ''}${entry.discrepancy.toStringAsFixed(1)} ${entry.unitLabel})',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              color: palette.textPrimary,
+                            ),
+                          ),
+                          subtitle: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '${entry.statusLabel != null ? '[${entry.statusLabel}] ' : ''}${entry.reason} • Oleh ${entry.checkedBy} (${DateFormatter.formatDateTime(entry.checkedAt)})',
+                                style: TextStyle(color: palette.textSecondary),
+                              ),
+                              if (showActions) ...[
+                                const SizedBox(height: 8),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 6,
+                                  children: [
+                                    FilledButton.tonalIcon(
+                                      onPressed: scm.isSubmitting
+                                          ? null
+                                          : () => _approveOpname(entry),
+                                      icon: const Icon(
+                                        Icons.check_circle_outline,
+                                        size: 16,
+                                      ),
+                                      label: const Text('Setujui'),
+                                    ),
+                                    OutlinedButton.icon(
+                                      onPressed: scm.isSubmitting
+                                          ? null
+                                          : () => _cancelOpname(entry),
+                                      icon: Icon(
+                                        Icons.cancel_outlined,
+                                        size: 16,
+                                        color: palette.danger,
+                                      ),
+                                      label: Text(
+                                        'Batalkan',
+                                        style: TextStyle(color: palette.danger),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ],
+                          ),
+                        );
+                      },
                     ),
                   ],
                 ],

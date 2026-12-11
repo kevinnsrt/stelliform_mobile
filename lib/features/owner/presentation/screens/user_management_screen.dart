@@ -46,7 +46,6 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
       UserRole.finance,
       UserRole.staffGudang,
       UserRole.kasir,
-      UserRole.kurir,
     ];
 
     final created = await showDialog<bool>(

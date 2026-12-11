@@ -98,15 +98,12 @@ enum PaymentMethod {
     PaymentMethod.tempo => 'Piutang (BELUM_LUNAS)',
   };
 
-  /// Backend `jenis_pembayaran` enum value.
-  ///
-  /// Laravel supports `TUNAI`, `QRIS`, and `TRANSFER`. When `TUNAI` is posted
-  /// without `jumlah_bayar`, `PenjualanService` records the order as `BELUM_LUNAS`.
+  /// Backend `jenis_pembayaran` enum value (`TUNAI`, `QRIS`, `TRANSFER`, `TEMPO`).
   String get backendCode => switch (this) {
     PaymentMethod.cash => 'TUNAI',
     PaymentMethod.transfer => 'TRANSFER',
     PaymentMethod.qris => 'QRIS',
-    PaymentMethod.tempo => 'TUNAI',
+    PaymentMethod.tempo => 'TEMPO',
   };
 
   /// Icon representing this payment method.
@@ -125,6 +122,7 @@ enum PaymentMethod {
       return PaymentMethod.tempo;
     }
     return switch (normalized) {
+      'TEMPO' => PaymentMethod.tempo,
       'TRANSFER' => PaymentMethod.transfer,
       'QRIS' => PaymentMethod.qris,
       _ => PaymentMethod.cash,
@@ -278,10 +276,12 @@ class ProductItem {
     required this.stockQuantity,
     required this.minStockThreshold,
     required this.unitOptions,
+    this.reservedQuantity = 0,
+    double? availableStockOverride,
     this.categoryId,
     this.costPrice,
     this.rawUnitLabel,
-  });
+  }) : _availableStockOverride = availableStockOverride;
 
   /// Unique product identifier (`id_produk` as string, or local seed ID).
   final String id;
@@ -307,10 +307,15 @@ class ProductItem {
   /// Current physical/book stock measured in [baseUnit] (`kuantitas`).
   final double stockQuantity;
 
+  /// Stock quantity reserved for pending deliveries (`kuantitas_dipesan`).
+  final double reservedQuantity;
+
+  final double? _availableStockOverride;
+
   /// Reorder threshold measured in [baseUnit] (`stok_minimum`).
   final double minStockThreshold;
 
-  /// Optional cost price / HPP (`harga_modal`).
+  /// Optional cost price / HPP (`harga_modal`), omitted/null for non-Finance/Owner roles.
   final double? costPrice;
 
   /// Available sale units and their respective prices.
@@ -319,8 +324,15 @@ class ProductItem {
   /// Integer primary key `id_produk`, or `null` for offline seed entries.
   int? get numericId => int.tryParse(id);
 
-  /// Whether current inventory has reached or fallen below [minStockThreshold].
-  bool get isLowStock => stockQuantity <= minStockThreshold;
+  /// Stock available for new sales (`stok_tersedia` or `kuantitas - kuantitas_dipesan`).
+  double get availableStock =>
+      (_availableStockOverride ?? (stockQuantity - reservedQuantity)).clamp(
+        0.0,
+        double.infinity,
+      );
+
+  /// Whether available inventory has reached or fallen below [minStockThreshold].
+  bool get isLowStock => availableStock <= minStockThreshold;
 
   /// Returns the default (first) unit option.
   ProductUnitOption get defaultOption => unitOptions.first;
@@ -353,6 +365,11 @@ class ProductItem {
         : rawSatuanInput;
     final sellingPrice = _parseProductDouble(json['harga']);
 
+    final rawAvailable =
+        json['stok_tersedia'] ??
+        json['kuantitas_tersedia'] ??
+        json['available_stock'];
+
     return ProductItem(
       id: (json['id_produk'] ?? json['id'] ?? '').toString(),
       sku: (json['kode_sku'] ?? '').toString(),
@@ -362,10 +379,10 @@ class ProductItem {
       baseUnit: mappedUnit,
       rawUnitLabel: resolvedRawLabel,
       stockQuantity: _parseProductDouble(json['kuantitas']),
+      reservedQuantity: _parseProductDouble(json['kuantitas_dipesan']),
+      availableStockOverride: _parseNullableProductDouble(rawAvailable),
       minStockThreshold: _parseProductDouble(json['stok_minimum'], fallback: 5),
-      costPrice: json['harga_modal'] == null
-          ? null
-          : _parseProductDouble(json['harga_modal']),
+      costPrice: _parseNullableProductDouble(json['harga_modal']),
       unitOptions: [
         ProductUnitOption(
           unit: mappedUnit,
@@ -377,7 +394,11 @@ class ProductItem {
   }
 
   /// Returns a copy with updated stock or metadata.
-  ProductItem copyWith({double? stockQuantity, double? minStockThreshold}) {
+  ProductItem copyWith({
+    double? stockQuantity,
+    double? reservedQuantity,
+    double? minStockThreshold,
+  }) {
     return ProductItem(
       id: id,
       sku: sku,
@@ -387,6 +408,8 @@ class ProductItem {
       baseUnit: baseUnit,
       rawUnitLabel: rawUnitLabel,
       stockQuantity: stockQuantity ?? this.stockQuantity,
+      reservedQuantity: reservedQuantity ?? this.reservedQuantity,
+      availableStockOverride: _availableStockOverride,
       minStockThreshold: minStockThreshold ?? this.minStockThreshold,
       costPrice: costPrice,
       unitOptions: unitOptions,
@@ -643,6 +666,17 @@ double _parseProductDouble(dynamic value, {double fallback = 0}) {
   if (value is num) return value.toDouble();
   if (value is String) return double.tryParse(value.trim()) ?? fallback;
   return fallback;
+}
+
+double? _parseNullableProductDouble(dynamic value) {
+  if (value == null) return null;
+  if (value is num) return value.toDouble();
+  if (value is String) {
+    final trimmed = value.trim();
+    if (trimmed.isEmpty) return null;
+    return double.tryParse(trimmed);
+  }
+  return null;
 }
 
 int? _parseProductInt(dynamic value) {

@@ -1034,7 +1034,9 @@ class _ProductCatalogRow extends StatelessWidget {
                   ),
                 ),
                 child: Text(
-                  'Stok: ${product.baseUnit.formatQuantity(product.stockQuantity)}',
+                  product.reservedQuantity > 0
+                      ? 'Tersedia: ${product.baseUnit.formatQuantity(product.availableStock)} (Dipesan: ${product.baseUnit.formatQuantity(product.reservedQuantity)})'
+                      : 'Stok: ${product.baseUnit.formatQuantity(product.availableStock)}',
                   style: TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w600,

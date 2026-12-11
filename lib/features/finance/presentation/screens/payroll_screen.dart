@@ -551,16 +551,21 @@ class _PayrollDraftDialogState extends State<_PayrollDraftDialog> {
     _applySelectedEmployee();
   }
 
+  String? _serverIncentiveText;
+
   void _applySelectedEmployee() {
     final employee = _selected;
     _baseSalary.text = employee == null
         ? ''
         : employee.gajiPokok.toStringAsFixed(0);
-    _incentive.text = _showIncentiveField(employee)
-        ? employee!.totalInsentif.toStringAsFixed(0)
-        : '0';
     if (_showIncentiveField(employee)) {
-      _refreshGudangIncentive(employee!);
+      final initial = employee!.totalInsentif.toStringAsFixed(0);
+      _incentive.text = initial;
+      _serverIncentiveText = initial;
+      _refreshGudangIncentive(employee);
+    } else {
+      _incentive.text = '';
+      _serverIncentiveText = null;
     }
   }
 
@@ -582,7 +587,9 @@ class _PayrollDraftDialogState extends State<_PayrollDraftDialog> {
     }
     if (_selected?.id != employee.id) return;
     setState(() {
-      _incentive.text = preview.totalInsentif.toStringAsFixed(0);
+      final serverText = preview.totalInsentif.toStringAsFixed(0);
+      _incentive.text = serverText;
+      _serverIncentiveText = serverText;
       _error = null;
     });
   }
@@ -592,23 +599,33 @@ class _PayrollDraftDialogState extends State<_PayrollDraftDialog> {
 
   bool _isGudang(PayrollEmployeeModel employee) => _isGudangRole(employee.role);
 
-  bool _showIncentiveField(PayrollEmployeeModel? employee) {
-    // Tampilkan HANYA jika role filter aktif GUDANG DAN user GUDANG sudah dipilih.
-    return _isGudangRole(_role) && employee != null && _isGudang(employee);
-  }
+  bool _showIncentiveField(PayrollEmployeeModel? employee) =>
+      employee != null && _isGudang(employee);
 
   Future<void> _submit() async {
     final employee = _selected;
     final salary = double.tryParse(_baseSalary.text.trim());
-    final incentive = _showIncentiveField(employee)
-        ? double.tryParse(_incentive.text.trim())
-        : 0.0;
+    final showIncentive = _showIncentiveField(employee);
+    final rawIncentive = _incentive.text.trim();
+    final parsedIncentive = rawIncentive.isEmpty
+        ? null
+        : double.tryParse(rawIncentive);
+    final hasInvalidIncentive =
+        showIncentive &&
+        rawIncentive.isNotEmpty &&
+        (parsedIncentive == null || parsedIncentive < 0);
+    // Kirim null bila non-Gudang atau tidak ada override manual agar server menghitung otomatis.
+    final double? incentive =
+        (!showIncentive ||
+            rawIncentive.isEmpty ||
+            rawIncentive == _serverIncentiveText)
+        ? null
+        : parsedIncentive;
     final deduction = double.tryParse(_deduction.text.trim());
     if (employee == null ||
         salary == null ||
         salary < 0 ||
-        incentive == null ||
-        incentive < 0 ||
+        hasInvalidIncentive ||
         deduction == null ||
         deduction < 0) {
       setState(

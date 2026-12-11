@@ -6,13 +6,10 @@ import 'package:stelliform_mobile/app/config/app_colors.dart';
 /// Supported RBAC employee roles across Dobrak Mandiri ERP.
 ///
 /// The Laravel backend enforces four core RBAC roles (`OWNER`, `FINANCE`,
-/// `GUDANG`, `KASIR`). Within the mobile app, `staffGudang` and `kurir`
-/// both map to the backend `GUDANG` role so warehouse logistics and driver POD
-/// permissions align seamlessly with server-side `spatie/laravel-permission`.
+/// `GUDANG`, `KASIR`). Legacy `KURIR` / `DRIVER` codes map to [staffGudang].
 enum UserRole {
   kasir,
   staffGudang,
-  kurir,
   finance,
   owner;
 
@@ -20,7 +17,6 @@ enum UserRole {
   String get code => switch (this) {
     UserRole.kasir => 'KASIR',
     UserRole.staffGudang => 'GUDANG',
-    UserRole.kurir => 'KURIR',
     UserRole.finance => 'FINANCE',
     UserRole.owner => 'OWNER',
   };
@@ -29,7 +25,6 @@ enum UserRole {
   String get backendCode => switch (this) {
     UserRole.kasir => 'KASIR',
     UserRole.staffGudang => 'GUDANG',
-    UserRole.kurir => 'GUDANG',
     UserRole.finance => 'FINANCE',
     UserRole.owner => 'OWNER',
   };
@@ -38,7 +33,6 @@ enum UserRole {
   String get label => switch (this) {
     UserRole.kasir => 'Kasir',
     UserRole.staffGudang => 'Staff Gudang',
-    UserRole.kurir => 'Kurir',
     UserRole.finance => 'Finance',
     UserRole.owner => 'Owner',
   };
@@ -48,7 +42,6 @@ enum UserRole {
     UserRole.kasir => 'Transaksi POS kasir, pelanggan, & cetak struk',
     UserRole.staffGudang =>
       'Klaim pengiriman (Ambil), mulai antar, & upload POD',
-    UserRole.kurir => 'Pengiriman pesanan, foto POD & tanda tangan digital',
     UserRole.finance => 'Rekap penjualan, laba kotor (HPP), & pengadaan',
     UserRole.owner => 'Analitik eksekutif, kontrol penuh & manajemen akun',
   };
@@ -57,7 +50,6 @@ enum UserRole {
   IconData get icon => switch (this) {
     UserRole.kasir => Icons.point_of_sale_rounded,
     UserRole.staffGudang => Icons.inventory_2_rounded,
-    UserRole.kurir => Icons.local_shipping_rounded,
     UserRole.finance => Icons.account_balance_wallet_rounded,
     UserRole.owner => Icons.analytics_rounded,
   };
@@ -66,7 +58,6 @@ enum UserRole {
   Color get color => switch (this) {
     UserRole.kasir => AppColors.accent,
     UserRole.staffGudang => AppColors.secondary,
-    UserRole.kurir => AppColors.info,
     UserRole.finance => AppColors.success,
     UserRole.owner => AppColors.primaryDark,
   };
@@ -75,7 +66,6 @@ enum UserRole {
   String get homeRoute => switch (this) {
     UserRole.kasir => '/cashier/pos',
     UserRole.staffGudang => '/scm/delivery-dispatch',
-    UserRole.kurir => '/scm/driver-pod',
     UserRole.finance => '/finance/pnl-report',
     UserRole.owner => '/owner/dashboard',
   };
@@ -84,7 +74,6 @@ enum UserRole {
   String get registrationCode => switch (this) {
     UserRole.kasir => 'KASIR',
     UserRole.staffGudang => 'GUDANG',
-    UserRole.kurir => 'DRIVER',
     UserRole.finance => 'FINANCE',
     UserRole.owner => 'OWNER',
   };
@@ -96,8 +85,11 @@ enum UserRole {
     return switch (normalized) {
       'OWNER' => UserRole.owner,
       'FINANCE' => UserRole.finance,
-      'GUDANG' || 'STAFF_GUDANG' || 'STAFFGUDANG' => UserRole.staffGudang,
-      'KURIR' || 'DRIVER' => UserRole.kurir,
+      'GUDANG' ||
+      'STAFF_GUDANG' ||
+      'STAFFGUDANG' ||
+      'KURIR' ||
+      'DRIVER' => UserRole.staffGudang,
       'KASIR' => UserRole.kasir,
       _ => UserRole.values.firstWhere(
         (role) => role.name.toUpperCase() == normalized,

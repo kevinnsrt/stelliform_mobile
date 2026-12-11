@@ -313,10 +313,7 @@ class ScmRepository {
       }
       await _apiClient.patch<Map<String, dynamic>>(
         ApiEndpoints.assignDelivery(current.idPengiriman!),
-        data: {
-          'driver_id': driverId,
-          if (incentiveAmount != null) 'insentif_driver': incentiveAmount,
-        },
+        data: {'driver_id': driverId},
       );
     }
 
@@ -474,7 +471,7 @@ class ScmRepository {
   }
 
   /// Creates an opname session and submits physical count (`POST /gudang/opname` +
-  /// `PATCH /gudang/opname/{id}/item/{itemId}`), updating local catalog snapshot.
+  /// `PATCH /gudang/opname/{id}/item/{itemId}`), leaving stock untouched until approved.
   Future<StockOpnameRecord> recordStockOpname({
     required ProductItem product,
     required double physicalStock,
@@ -509,6 +506,7 @@ class ScmRepository {
             ApiEndpoints.opnameCountItem(opnameId, itemId),
             data: {'kuantitas_fisik': physicalStock.round()},
           );
+          statusLabel = 'Dihitung';
         }
       }
     }
@@ -519,7 +517,7 @@ class ScmRepository {
           'OPN-${(_opnameHistory.length + 1).toString().padLeft(3, '0')}',
       opnameId: opnameId,
       documentNumber: documentNumber,
-      statusLabel: statusLabel,
+      statusLabel: statusLabel ?? 'Dihitung',
       productId: product.id,
       productName: product.name,
       sku: product.sku,
@@ -532,7 +530,27 @@ class ScmRepository {
     );
 
     _opnameHistory.add(record);
-    _cashierRepository.setProductStock(product.id, physicalStock);
     return record;
+  }
+
+  /// Approves a counted stock opname session (`POST /gudang/opname/{id}/setujui`).
+  Future<void> approveStockOpname(int opnameId) async {
+    if (!enableRemoteSync || _apiClient == null) return;
+    await _apiClient.post<Map<String, dynamic>>(
+      ApiEndpoints.opnameApprove(opnameId),
+    );
+  }
+
+  /// Cancels a counted stock opname session (`POST /gudang/opname/{id}/batalkan`).
+  Future<void> cancelStockOpname(
+    int opnameId, {
+    required String reason,
+  }) async {
+    if (!enableRemoteSync || _apiClient == null) return;
+    final trimmed = reason.trim();
+    await _apiClient.post<Map<String, dynamic>>(
+      ApiEndpoints.opnameCancel(opnameId),
+      data: {'alasan': trimmed.isEmpty ? 'Dibatalkan oleh Finance/Owner' : trimmed},
+    );
   }
 }

@@ -296,7 +296,7 @@ class OwnerRepository {
     return List.unmodifiable(users);
   }
 
-  /// Creates a new employee user account (`POST /api/v1/owner/users`).
+  /// Creates a new employee user account (`POST /api/v1/sistem/user`).
   Future<AuthUser> createStaffUser({
     required String name,
     required String email,
@@ -311,25 +311,14 @@ class OwnerRepository {
         'email': email.trim(),
         'phone': phone.trim().isEmpty ? null : phone.trim(),
         'password': initialPassword,
-        'role': role.registrationCode,
+        'role': role.backendCode,
         'is_active': true,
       };
-      Map<String, dynamic>? responseBody;
-      try {
-        final res = await _apiClient.post<Map<String, dynamic>>(
-          ApiEndpoints.ownerUsers,
-          data: payload,
-        );
-        responseBody = res.data;
-      } on ApiException catch (error) {
-        if (error.statusCode != 404) rethrow;
-        final fallbackRes = await _apiClient.post<Map<String, dynamic>>(
-          ApiEndpoints.users,
-          data: {...payload, 'role': role.backendCode},
-        );
-        responseBody = fallbackRes.data;
-      }
-      final data = ApiClient.unwrapData(responseBody);
+      final res = await _apiClient.post<Map<String, dynamic>>(
+        ApiEndpoints.users,
+        data: payload,
+      );
+      final data = ApiClient.unwrapData(res.data);
       if (data is Map<String, dynamic>) {
         final created = AuthUser.fromJson(data);
         _remoteUsers = [...?_remoteUsers, created];

@@ -325,4 +325,46 @@ class ScmController extends ChangeNotifier {
       notifyListeners();
     }
   }
+
+  /// Approves a counted stock opname session and reloads inventory + opname history.
+  Future<bool> approveStockOpname(int opnameId) async {
+    return _runOpnameAction(
+      () => _repository.approveStockOpname(opnameId),
+      fallbackError: 'Gagal menyetujui sesi Stock Opname.',
+    );
+  }
+
+  /// Cancels a counted stock opname session and reloads inventory + opname history.
+  Future<bool> cancelStockOpname(int opnameId, {required String reason}) async {
+    return _runOpnameAction(
+      () => _repository.cancelStockOpname(opnameId, reason: reason),
+      fallbackError: 'Gagal membatalkan sesi Stock Opname.',
+    );
+  }
+
+  Future<bool> _runOpnameAction(
+    Future<void> Function() action, {
+    required String fallbackError,
+  }) async {
+    _isSubmitting = true;
+    _errorMessage = null;
+    _lastException = null;
+    notifyListeners();
+
+    try {
+      await action();
+      await loadWarehouseData(includeDeliveries: false);
+      return true;
+    } on ApiException catch (error) {
+      _lastException = error;
+      _errorMessage = error.detailedMessage;
+      return false;
+    } catch (_) {
+      _errorMessage = fallbackError;
+      return false;
+    } finally {
+      _isSubmitting = false;
+      notifyListeners();
+    }
+  }
 }

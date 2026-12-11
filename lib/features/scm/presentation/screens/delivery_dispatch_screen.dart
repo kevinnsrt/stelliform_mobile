@@ -71,8 +71,7 @@ class _DeliveryDispatchScreenState extends State<DeliveryDispatchScreen> {
   }
 
   bool _canSelfClaim(AuthUser? user) =>
-      user != null &&
-      (user.role == UserRole.staffGudang || user.role == UserRole.kurir);
+      user != null && user.role == UserRole.staffGudang;
 
   bool _isClaimedByCurrentUser(DeliveryOrder order, AuthUser? user) {
     final driverId = _resolveDriverId(user);
@@ -613,12 +612,16 @@ class _DeliveryDispatchScreenState extends State<DeliveryDispatchScreen> {
           children: [
             Icon(icon, size: 16, color: color),
             const SizedBox(width: 6),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: color,
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: color,
+                ),
               ),
             ),
           ],

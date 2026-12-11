@@ -102,7 +102,7 @@ void main() {
         isFalse,
       );
       expect(
-        RbacGuard.canAccess(UserRole.kurir, AppRoutes.posCheckout),
+        RbacGuard.canAccess(UserRole.staffGudang, AppRoutes.posCheckout),
         isFalse,
       );
       expect(
@@ -125,6 +125,23 @@ void main() {
         RbacGuard.canAccess(UserRole.owner, AppRoutes.posCheckout),
         isTrue,
       );
+      expect(UserRole.fromCode('KURIR'), UserRole.staffGudang);
+      expect(UserRole.fromCode('DRIVER'), UserRole.staffGudang);
+      expect(PaymentMethod.tempo.backendCode, 'TEMPO');
+      expect(PaymentMethod.fromBackend('TEMPO'), PaymentMethod.tempo);
+      final maskedProduct = ProductItem.fromJson({
+        'id_produk': 10,
+        'kode_sku': 'SM-01',
+        'nama_produk': 'Semen',
+        'satuan': 'sak',
+        'harga': 65000,
+        'kuantitas': 20,
+        'kuantitas_dipesan': 6,
+        'harga_modal': null,
+      });
+      expect(maskedProduct.costPrice, isNull);
+      expect(maskedProduct.reservedQuantity, 6);
+      expect(maskedProduct.availableStock, 14);
     });
   });
 
@@ -604,36 +621,6 @@ void main() {
   });
 
   testWidgets(
-    'Kurir login opens Driver POD screen with status toggle and signature pad',
-    (WidgetTester tester) async {
-      tester.view.physicalSize = const Size(1000, 1200);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-
-      await tester.pumpWidget(const DobrakMandiriApp(enableRemoteSync: false));
-      await tester.pumpAndSettle();
-
-      await _signInViaForm(tester, 'kurir@dobrakmandiri.id');
-
-      expect(find.text('Kurir & Bukti Pengiriman (POD)'), findsOneWidget);
-      expect(find.byKey(const ValueKey('pod_status_pending')), findsOneWidget);
-      expect(
-        find.byKey(const ValueKey('pod_status_inTransit')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey('pod_status_delivered')),
-        findsOneWidget,
-      );
-      expect(find.byKey(const ValueKey('pod_signature_pad')), findsOneWidget);
-      expect(find.text('Ambil Foto (Kamera)'), findsOneWidget);
-
-      // The seeded fleet starts with an in-transit order selected.
-      expect(find.text('Dalam Pengiriman'), findsOneWidget);
-    },
-  );
-
-  testWidgets(
     'GUDANG login opens unified delivery screen with one-tap Ambil, berangkat, and POD',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(480, 1200);
@@ -1088,23 +1075,22 @@ void main() {
   );
 
   test(
-    'OwnerRepository.createStaffUser posts to /owner/users with password & DRIVER role + RBAC permissions',
+    'OwnerRepository.createStaffUser posts to /sistem/user with password & GUDANG role + RBAC permissions',
     () async {
       final apiClient = ApiClient(readToken: () => 'jwt-owner');
       final adapter = _MockDioAdapter((options, body) {
-        if (options.path == ApiEndpoints.ownerUsers &&
-            options.method == 'POST') {
-          expect(body['name'], 'Rizal Driver');
+        if (options.path == ApiEndpoints.users && options.method == 'POST') {
+          expect(body['name'], 'Rizal Gudang');
           expect(body['password'], 'rahasia123');
-          expect(body['role'], 'DRIVER');
+          expect(body['role'], 'GUDANG');
           return _jsonResponse({
             'success': true,
             'data': {
               'id': 42,
-              'name': 'Rizal Driver',
-              'email': 'rizal.driver@dobrakmandiri.id',
+              'name': 'Rizal Gudang',
+              'email': 'rizal.gudang@dobrakmandiri.id',
               'phone': '0812999888',
-              'role': 'DRIVER',
+              'role': 'GUDANG',
               'is_active': true,
             },
           });
@@ -1139,14 +1125,14 @@ void main() {
       );
 
       final createdUser = await ownerRepo.createStaffUser(
-        name: 'Rizal Driver',
-        email: 'rizal.driver@dobrakmandiri.id',
-        role: UserRole.kurir,
+        name: 'Rizal Gudang',
+        email: 'rizal.gudang@dobrakmandiri.id',
+        role: UserRole.staffGudang,
         branchName: 'Pusat',
         phone: '0812999888',
         initialPassword: 'rahasia123',
       );
-      expect(createdUser.role, UserRole.kurir);
+      expect(createdUser.role, UserRole.staffGudang);
       expect(createdUser.numericId, 42);
 
       // Verify strict RBAC isolation for new procurement & master routes

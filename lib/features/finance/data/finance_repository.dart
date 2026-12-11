@@ -3,6 +3,8 @@ import 'package:stelliform_mobile/core/network/api_endpoints.dart';
 import 'package:stelliform_mobile/features/cashier/data/cashier_models.dart';
 import 'package:stelliform_mobile/features/cashier/data/cashier_repository.dart';
 import 'package:stelliform_mobile/features/finance/data/finance_models.dart';
+import 'package:stelliform_mobile/features/finance/data/models/payroll_model.dart';
+import 'package:stelliform_mobile/features/finance/data/payroll_repository.dart';
 
 /// Repository fetching read-only Finance analytics (`/api/v1/finance/*`) and
 /// maintaining local store expenses and staff payroll tracking.
@@ -10,12 +12,15 @@ class FinanceRepository {
   /// Creates a [FinanceRepository] linked to [cashierRepository] sales records.
   FinanceRepository({
     required CashierRepository cashierRepository,
+    PayrollRepository? payrollRepository,
     ApiClient? apiClient,
     this.enableRemoteSync = true,
   }) : _cashierRepository = cashierRepository,
+       _payrollRepository = payrollRepository,
        _apiClient = apiClient;
 
   final CashierRepository _cashierRepository;
+  final PayrollRepository? _payrollRepository;
   final ApiClient? _apiClient;
 
   /// Whether finance analytics should sync with the remote Laravel backend.
@@ -188,13 +193,14 @@ class FinanceRepository {
         ApiClient.unwrapData(labaKotorRes.data) as Map<String, dynamic>? ??
         const {};
     final piutang = dashboardData['piutang_berjalan'] as Map<String, dynamic>?;
+    final payrollTotal = await _fetchRemotePaidPayrollTotal(periodLabel);
 
     final summary = PnlSummary(
       periodLabel: periodLabel,
       grossRevenue: (pendapatan['omzet'] as num?)?.toDouble() ?? 0,
       cogs: (labaKotor['hpp'] as num?)?.toDouble() ?? 0,
-      operatingExpenses: _operatingExpensesForPeriod(periodLabel),
-      payrollTotal: _payrollForPeriod(periodLabel),
+      operatingExpenses: 0,
+      payrollTotal: payrollTotal,
       tempoReceivables: (piutang?['nilai'] as num?)?.toDouble() ?? 0,
       transactionCount: (pendapatan['jumlah_transaksi'] as num?)?.toInt() ?? 0,
       hppCoveragePercent:
@@ -205,6 +211,34 @@ class FinanceRepository {
 
     _syncedPnlByPeriod[periodLabel] = summary;
     return summary;
+  }
+
+  Future<double> _fetchRemotePaidPayrollTotal(String periodLabel) async {
+    final payrollRepo = _payrollRepository;
+    if (payrollRepo == null) return 0;
+
+    final now = DateTime.now();
+    final paidSlips = await payrollRepo.fetchPayrolls(
+      month: now.month,
+      year: now.year,
+      status: PayrollStatus.dibayar.backendCode,
+    );
+    if (periodLabel == 'Bulan Ini') {
+      return paidSlips.fold<double>(0, (sum, slip) => sum + slip.gajiBersih);
+    }
+
+    final today = DateTime(now.year, now.month, now.day);
+    final start = periodLabel == 'Hari Ini'
+        ? today
+        : today.subtract(const Duration(days: 6));
+    return paidSlips
+        .where((slip) {
+          final paidAt = slip.tanggalDibayar?.toLocal();
+          if (paidAt == null) return false;
+          final paidDay = DateTime(paidAt.year, paidAt.month, paidAt.day);
+          return !paidDay.isBefore(start) && !paidDay.isAfter(today);
+        })
+        .fold<double>(0, (sum, slip) => sum + slip.gajiBersih);
   }
 
   /// Fetches submitted procurements (`GET /finance/pengadaan`) as expense entries.

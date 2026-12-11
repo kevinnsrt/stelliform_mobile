@@ -453,4 +453,7 @@ class StockOpnameRecord {
 
   /// Stock difference (`physicalStock - systemStock`).
   double get discrepancy => physicalStock - systemStock;
+
+  /// Whether this opname session has been counted and awaits Finance/Owner approval.
+  bool get isCounted => (statusLabel ?? '').trim().toUpperCase() == 'DIHITUNG';
 }

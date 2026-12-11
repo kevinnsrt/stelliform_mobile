@@ -124,13 +124,14 @@ class _DobrakMandiriAppState extends State<DobrakMandiriApp> {
       prefs: widget.sharedPreferences,
       enableRemoteSync: widget.enableRemoteSync,
     );
-    _financeRepository = FinanceRepository(
-      cashierRepository: _cashierRepository,
+    _payrollRepository = PayrollRepository(
+      authRepository: _authRepository,
       apiClient: _apiClient,
       enableRemoteSync: widget.enableRemoteSync,
     );
-    _payrollRepository = PayrollRepository(
-      authRepository: _authRepository,
+    _financeRepository = FinanceRepository(
+      cashierRepository: _cashierRepository,
+      payrollRepository: _payrollRepository,
       apiClient: _apiClient,
       enableRemoteSync: widget.enableRemoteSync,
     );
