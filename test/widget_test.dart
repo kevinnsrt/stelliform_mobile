@@ -1601,8 +1601,12 @@ void main() {
       await tester.pumpWidget(const DobrakMandiriApp(enableRemoteSync: false));
       await tester.pumpAndSettle();
 
-      await _signInViaForm(tester, 'kurir@dobrakmandiri.id');
-      await tester.tap(find.byTooltip('Slip Gaji Saya'));
+      await _signInViaForm(tester, 'gudang@dobrakmandiri.id');
+      await tester.tap(find.byIcon(Icons.menu));
+      await tester.pumpAndSettle();
+      final mySlipItem = find.text('Slip Gaji Saya');
+      await tester.ensureVisible(mySlipItem);
+      await tester.tap(mySlipItem);
       await tester.pumpAndSettle();
 
       expect(find.text('Riwayat Slip Gaji Saya'), findsOneWidget);

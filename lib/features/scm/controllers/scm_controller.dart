@@ -264,6 +264,29 @@ class ScmController extends ChangeNotifier {
     }
   }
 
+  /// Verifies a `DELIVERED` order's POD & incentive as Finance.
+  Future<bool> verifyDeliveryIncentive(String orderId) async {
+    _isSubmitting = true;
+    _errorMessage = null;
+    _lastException = null;
+    notifyListeners();
+
+    try {
+      await _repository.verifyDeliveryIncentive(orderId);
+      return true;
+    } on ApiException catch (error) {
+      _lastException = error;
+      _errorMessage = error.detailedMessage;
+      return false;
+    } catch (_) {
+      _errorMessage = 'Gagal memverifikasi pengantaran.';
+      return false;
+    } finally {
+      _isSubmitting = false;
+      notifyListeners();
+    }
+  }
+
   /// Saves a Stock Opname adjustment for [product].
   Future<bool> submitStockOpname({
     required ProductItem product,

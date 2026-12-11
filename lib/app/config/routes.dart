@@ -13,6 +13,7 @@ import 'package:stelliform_mobile/features/cashier/data/cashier_models.dart';
 import 'package:stelliform_mobile/features/cashier/presentation/screens/pos_checkout_screen.dart';
 import 'package:stelliform_mobile/features/cashier/presentation/screens/receipt_list_screen.dart';
 import 'package:stelliform_mobile/features/cashier/presentation/screens/receipt_screen.dart';
+import 'package:stelliform_mobile/features/driver/presentation/screens/driver_payroll_history_screen.dart';
 import 'package:stelliform_mobile/features/finance/presentation/screens/expense_form_screen.dart';
 import 'package:stelliform_mobile/features/finance/presentation/screens/finance_procurement_screen.dart';
 import 'package:stelliform_mobile/features/finance/presentation/screens/payroll_screen.dart';
@@ -191,6 +192,7 @@ abstract final class RbacGuard {
       AppRoutes.myPayrollHistory,
     },
     UserRole.finance: {
+      AppRoutes.deliveryDispatch,
       AppRoutes.expenseForm,
       AppRoutes.payroll,
       AppRoutes.pnlReport,
@@ -362,6 +364,11 @@ abstract final class AppRouter {
           path: AppRoutes.payroll,
           name: 'payroll',
           builder: (context, state) => const PayrollScreen(),
+        ),
+        GoRoute(
+          path: AppRoutes.myPayrollHistory,
+          name: 'my_payroll_history',
+          builder: (context, state) => const DriverPayrollHistoryScreen(),
         ),
         GoRoute(
           path: AppRoutes.pnlReport,

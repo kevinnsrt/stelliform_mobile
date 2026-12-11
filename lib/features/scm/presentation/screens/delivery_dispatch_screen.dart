@@ -10,6 +10,7 @@ import 'package:stelliform_mobile/features/auth/controllers/auth_controller.dart
 import 'package:stelliform_mobile/features/auth/data/auth_models.dart';
 import 'package:stelliform_mobile/features/scm/controllers/scm_controller.dart';
 import 'package:stelliform_mobile/features/scm/data/scm_models.dart';
+import 'package:stelliform_mobile/features/scm/presentation/widgets/delivery_detail_sheet.dart';
 import 'package:stelliform_mobile/features/scm/presentation/widgets/delivery_pod_sheet.dart';
 
 /// Unified warehouse logistics screen for claiming deliveries ("Ambil"),
@@ -188,6 +189,7 @@ class _DeliveryDispatchScreenState extends State<DeliveryDispatchScreen> {
     final scm = context.watch<ScmController>();
     final auth = context.watch<AuthController>();
     final user = auth.currentUser;
+    final isFinance = user?.role == UserRole.finance;
     final palette = AppColors.of(context);
     final orders = scm.deliveries
         .where((order) {
@@ -197,14 +199,17 @@ class _DeliveryDispatchScreenState extends State<DeliveryDispatchScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Pengantaran & POD Gudang'),
+        title: Text(
+          isFinance ? 'Monitoring Pengantaran' : 'Pengantaran & POD Gudang',
+        ),
         actions: [
           const ThemeToggleButton(),
-          TextButton.icon(
-            onPressed: () => context.go(AppRoutes.stockOpname),
-            icon: const Icon(Icons.inventory_2_outlined, size: 18),
-            label: const Text('Opname'),
-          ),
+          if (!isFinance)
+            TextButton.icon(
+              onPressed: () => context.go(AppRoutes.stockOpname),
+              icon: const Icon(Icons.inventory_2_outlined, size: 18),
+              label: const Text('Opname'),
+            ),
         ],
       ),
       drawer: const ErpNavigationDrawer(
@@ -248,6 +253,8 @@ class _DeliveryDispatchScreenState extends State<DeliveryDispatchScreen> {
                     child: Text(
                       user == null
                           ? 'Masuk sebagai petugas gudang untuk mengambil pengiriman.'
+                          : isFinance
+                          ? 'Mode Read-Only Finance: Pantau status pengantaran dan verifikasi bukti POD.'
                           : 'Login sebagai ${user.name}. Tekan "Ambil" untuk mengklaim pengiriman sebagai kurir Anda sendiri.',
                       style: TextStyle(
                         fontSize: 12,
@@ -321,15 +328,19 @@ class _DeliveryDispatchScreenState extends State<DeliveryDispatchScreen> {
                 ),
               ),
             ...orders.map(
-              (order) => Container(
-                margin: const EdgeInsets.only(bottom: 10),
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: palette.surface,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: palette.border),
-                ),
-                child: Column(
+              (order) => InkWell(
+                key: ValueKey('delivery_card_${order.id}'),
+                onTap: () => DeliveryDetailSheet.show(context, order),
+                borderRadius: BorderRadius.circular(10),
+                child: Container(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: palette.surface,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: palette.border),
+                  ),
+                  child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
@@ -456,6 +467,7 @@ class _DeliveryDispatchScreenState extends State<DeliveryDispatchScreen> {
                     _buildAction(order, user, scm),
                   ],
                 ),
+                ),
               ),
             ),
           ],
@@ -467,14 +479,67 @@ class _DeliveryDispatchScreenState extends State<DeliveryDispatchScreen> {
   Widget _buildAction(DeliveryOrder order, AuthUser? user, ScmController scm) {
     final palette = AppColors.of(context);
     final isBusy = _busyOrderId == order.id;
+    final isFinance = user?.role == UserRole.finance;
+
+    if (isFinance) {
+      if (order.status == DeliveryStatus.delivered) {
+        return Row(
+          children: [
+            Expanded(
+              child: _statusBadge(
+                key: ValueKey('delivery_delivered_badge_${order.id}'),
+                label: order.isFinanceVerified
+                    ? 'Terverifikasi Finance'
+                    : 'Delivered • Perlu Verifikasi',
+                icon: Icons.verified_rounded,
+                color: order.isFinanceVerified ? palette.success : palette.info,
+              ),
+            ),
+            TextButton.icon(
+              key: ValueKey('delivery_detail_btn_${order.id}'),
+              onPressed: () => DeliveryDetailSheet.show(context, order),
+              icon: const Icon(Icons.visibility_outlined, size: 18),
+              label: const Text('Lihat POD'),
+            ),
+          ],
+        );
+      }
+      return Row(
+        children: [
+          Expanded(
+            child: Text(
+              'Mode baca saja (${order.status.indonesianLabel}).',
+              style: TextStyle(fontSize: 12, color: palette.textSecondary),
+            ),
+          ),
+          TextButton(
+            key: ValueKey('delivery_detail_btn_${order.id}'),
+            onPressed: () => DeliveryDetailSheet.show(context, order),
+            child: const Text('Detail'),
+          ),
+        ],
+      );
+    }
 
     switch (order.status) {
       case DeliveryStatus.delivered:
-        return _statusBadge(
-          key: ValueKey('delivery_delivered_badge_${order.id}'),
-          label: 'Selesai / Delivered',
-          icon: Icons.verified_rounded,
-          color: palette.success,
+        return Row(
+          children: [
+            Expanded(
+              child: _statusBadge(
+                key: ValueKey('delivery_delivered_badge_${order.id}'),
+                label: 'Selesai / Delivered',
+                icon: Icons.verified_rounded,
+                color: palette.success,
+              ),
+            ),
+            TextButton.icon(
+              key: ValueKey('delivery_detail_btn_${order.id}'),
+              onPressed: () => DeliveryDetailSheet.show(context, order),
+              icon: const Icon(Icons.visibility_outlined, size: 18),
+              label: const Text('Lihat POD'),
+            ),
+          ],
         );
       case DeliveryStatus.failed:
         return _statusBadge(

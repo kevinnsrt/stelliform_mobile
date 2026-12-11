@@ -142,6 +142,7 @@ class DeliveryOrder {
     this.incentiveAmount = 0,
     this.proofPhotoPath,
     this.signaturePath,
+    this.isFinanceVerified = false,
   });
 
   /// Internal delivery order ID.
@@ -153,6 +154,7 @@ class DeliveryOrder {
   final double incentiveAmount;
   final String? proofPhotoPath;
   final String? signaturePath;
+  final bool isFinanceVerified;
 
   /// Backend database `id_transaksi`, if synced from REST API.
   final int? transactionId;
@@ -273,8 +275,13 @@ class DeliveryOrder {
         deliveredAt: DateTime.tryParse(
           (json['waktu_selesai'] ?? '').toString(),
         ),
+        receiverName: json['nama_penerima']?.toString(),
         proofPhotoPath: json['foto_pod']?.toString(),
         signaturePath: json['ttd_penerima']?.toString(),
+        isFinanceVerified:
+            json['is_verified'] == true ||
+            json['verified_by_finance'] == true ||
+            json['finance_verified_at'] != null,
         items: items,
         notes: json['catatan']?.toString(),
       );
@@ -342,6 +349,7 @@ class DeliveryOrder {
     int? driverId,
     int? assignedBy,
     double? incentiveAmount,
+    bool? isFinanceVerified,
   }) {
     return DeliveryOrder(
       id: id,
@@ -376,6 +384,7 @@ class DeliveryOrder {
       incentiveAmount: incentiveAmount ?? this.incentiveAmount,
       proofPhotoPath: proofPhotoPath,
       signaturePath: signaturePath,
+      isFinanceVerified: isFinanceVerified ?? this.isFinanceVerified,
     );
   }
 }

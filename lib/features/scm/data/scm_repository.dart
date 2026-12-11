@@ -436,6 +436,25 @@ class ScmRepository {
     return updated;
   }
 
+  /// Marks a `DELIVERED` order as verified by Finance for incentive payout.
+  Future<DeliveryOrder> verifyDeliveryIncentive(String orderId) async {
+    final index = _deliveries.indexWhere((order) => order.id == orderId);
+    if (index == -1) {
+      throw StateError('Surat jalan tidak ditemukan.');
+    }
+    final current = _deliveries[index];
+    if (current.status != DeliveryStatus.delivered) {
+      throw const ApiException(
+        'Hanya pengiriman berstatus DELIVERED yang dapat diverifikasi.',
+        statusCode: 422,
+      );
+    }
+    // shortcut: no dedicated finance delivery-verify endpoint in ApiEndpoints yet; wire remote call here when backend adds it.
+    final updated = current.copyWith(isFinanceVerified: true);
+    _deliveries[index] = updated;
+    return updated;
+  }
+
   /// Creates an opname session and submits physical count (`POST /gudang/opname` +
   /// `PATCH /gudang/opname/{id}/item/{itemId}`), updating local catalog snapshot.
   Future<StockOpnameRecord> recordStockOpname({
