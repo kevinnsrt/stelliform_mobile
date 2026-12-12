@@ -550,12 +550,7 @@ class CashierController extends ChangeNotifier {
       return null;
     }
 
-    final expectedBackendTotal = cartSubtotal;
-    if (_paymentMethod == PaymentMethod.cash &&
-        _cashTendered <
-            (_repository.enableRemoteSync
-                ? expectedBackendTotal
-                : grandTotal)) {
+    if (_paymentMethod == PaymentMethod.cash && _cashTendered < grandTotal) {
       _errorMessage = 'Nominal uang tunai kurang dari total tagihan.';
       notifyListeners();
       return null;
@@ -598,9 +593,7 @@ class CashierController extends ChangeNotifier {
         items: List<CartItem>.unmodifiable(_cart),
         subtotal: cartSubtotal,
         deliveryFee: deliveryFee,
-        grandTotal: _repository.enableRemoteSync
-            ? expectedBackendTotal
-            : grandTotal,
+        grandTotal: grandTotal,
         paymentMethod: _paymentMethod,
         amountPaid: effectivePaid,
         changeAmount: cashChange,
@@ -675,5 +668,33 @@ class CashierController extends ChangeNotifier {
       _isSubmitting = false;
       notifyListeners();
     }
+  }
+
+  /// Resets active cart, checkout fields, and cached POS data on logout.
+  void resetState() {
+    _searchQuery = '';
+    _selectedCategory = 'Semua';
+    _unitFilter = null;
+    _remoteCategories = [];
+    _cart.clear();
+    _fulfillmentType = FulfillmentType.directPickup;
+    _paymentMethod = PaymentMethod.cash;
+    _cashTendered = 0;
+    _deliveryFee = 75000;
+    _selectedBank = 'BCA';
+    _tempoDays = 30;
+    _customerMode = CustomerSelectionMode.registered;
+    _selectedCustomer = null;
+    _customers = const [];
+    _customerName = '';
+    _customerPhone = '';
+    _deliveryAddress = '';
+    _historySearchQuery = '';
+    _transactionHistory = const [];
+    _errorMessage = null;
+    _lastException = null;
+    _latestReceipt = null;
+    _repository.clearCache();
+    notifyListeners();
   }
 }

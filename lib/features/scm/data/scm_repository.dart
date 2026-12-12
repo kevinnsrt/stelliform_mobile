@@ -556,4 +556,11 @@ class ScmRepository {
       },
     );
   }
+
+  /// Clears cached deliveries and stock opname history on logout.
+  void clearCache() {
+    if (!enableRemoteSync) return;
+    _deliveries.clear();
+    _opnameHistory.clear();
+  }
 }

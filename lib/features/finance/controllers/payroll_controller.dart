@@ -298,4 +298,20 @@ class PayrollController extends ChangeNotifier {
       notifyListeners();
     }
   }
+
+  /// Resets payroll filters and cached payroll lists on logout.
+  void resetState() {
+    _filterMonth = null;
+    _filterYear = null;
+    _filterStatus = null;
+    _selectedRoleFilter = null;
+    _employees = const [];
+    _availableRoles = const [];
+    _incentivePreview = null;
+    _visiblePayrolls = const [];
+    _errorMessage = null;
+    _lastException = null;
+    _repository.clearCache();
+    notifyListeners();
+  }
 }

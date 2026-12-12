@@ -14,7 +14,9 @@ import 'package:stelliform_mobile/features/auth/controllers/auth_controller.dart
 import 'package:stelliform_mobile/features/auth/data/auth_models.dart';
 import 'package:stelliform_mobile/features/cashier/controllers/cashier_controller.dart';
 import 'package:stelliform_mobile/features/finance/controllers/finance_controller.dart';
+import 'package:stelliform_mobile/features/finance/controllers/payroll_controller.dart';
 import 'package:stelliform_mobile/features/owner/controllers/owner_controller.dart';
+import 'package:stelliform_mobile/features/scm/controllers/procurement_controller.dart';
 import 'package:stelliform_mobile/features/scm/controllers/scm_controller.dart';
 
 /// Executive Employee Profile & Account screen featuring Deep Midnight Navy
@@ -300,6 +302,12 @@ class ProfileScreen extends StatelessWidget {
                   icon: Icons.logout_rounded,
                   variant: CustomButtonVariant.danger,
                   onPressed: () async {
+                    context.read<CashierController?>()?.resetState();
+                    context.read<ScmController?>()?.resetState();
+                    context.read<ProcurementController?>()?.resetState();
+                    context.read<FinanceController?>()?.resetState();
+                    context.read<PayrollController?>()?.resetState();
+                    context.read<OwnerController?>()?.resetState();
                     await context.read<AuthController>().logout();
                   },
                 ),

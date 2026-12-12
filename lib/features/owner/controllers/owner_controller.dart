@@ -291,4 +291,14 @@ class OwnerController extends ChangeNotifier {
   /// Toggles active flag on a master customer.
   Future<bool> toggleCustomerActive(CustomerOption customer) =>
       updateCustomer(customer.copyWith(isActive: !customer.isActive));
+
+  /// Resets owner dashboard filters and cached directory/analytics on logout.
+  void resetState() {
+    _selectedPeriod = AnalyticsPeriod.thisMonth;
+    _customerSearch = '';
+    _errorMessage = null;
+    _lastException = null;
+    _repository.clearCache();
+    notifyListeners();
+  }
 }

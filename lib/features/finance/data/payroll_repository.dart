@@ -23,6 +23,12 @@ class PayrollRepository {
 
   List<PayrollModel> _myHistory = [];
 
+  /// Clears cached payroll slips and personal payroll history on logout.
+  void clearCache() {
+    _payrolls.clear();
+    _myHistory.clear();
+  }
+
   /// Returns cached payroll slips ordered newest-first.
   List<PayrollModel> getPayrolls() => List.unmodifiable(_payrolls);
 

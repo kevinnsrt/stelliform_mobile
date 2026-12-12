@@ -395,4 +395,15 @@ class ScmController extends ChangeNotifier {
       notifyListeners();
     }
   }
+
+  /// Resets SCM state and cached warehouse/delivery data on logout.
+  void resetState() {
+    _selectedDeliveryId = null;
+    _totalAllDeliveries = null;
+    _remoteCategories = [];
+    _errorMessage = null;
+    _lastException = null;
+    _repository.clearCache();
+    notifyListeners();
+  }
 }

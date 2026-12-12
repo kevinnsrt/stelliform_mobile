@@ -820,4 +820,13 @@ class CashierRepository {
     final seq = (_receipts.length + 1).toString().padLeft(3, '0');
     return 'INV-$datePart-$seq';
   }
+
+  /// Clears cached remote catalog, customers, and transaction history on logout.
+  void clearCache() {
+    if (!enableRemoteSync) return;
+    _catalog.clear();
+    _customers.clear();
+    _receipts.clear();
+    _transactionDetailCache.clear();
+  }
 }

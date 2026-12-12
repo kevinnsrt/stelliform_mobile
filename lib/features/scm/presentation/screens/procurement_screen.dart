@@ -36,12 +36,28 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
       context.read<ProcurementController>().loadAll(
         procurementEndpoint: ApiEndpoints.procurement,
       );
+      final scm = context.read<ScmController>();
+      if (scm.inventoryProducts.isEmpty ||
+          scm.inventoryProducts.any((p) => p.numericId == null)) {
+        scm.loadWarehouseData(
+          includeOpname: false,
+          includeDeliveries: false,
+        );
+      }
     });
   }
 
   Future<void> _openCreatePoModal() async {
     final procurement = context.read<ProcurementController>();
     final scm = context.read<ScmController>();
+    if (scm.inventoryProducts.isEmpty ||
+        scm.inventoryProducts.any((p) => p.numericId == null)) {
+      await scm.loadWarehouseData(
+        includeOpname: false,
+        includeDeliveries: false,
+      );
+      if (!mounted) return;
+    }
     final activeSuppliers = procurement.activeSuppliers;
     final catalogProducts = scm.inventoryProducts;
 

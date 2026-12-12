@@ -471,4 +471,12 @@ class OwnerRepository {
         .map((u) => u.id == updated.id ? updated : u)
         .toList(growable: false);
   }
+
+  /// Clears cached analytics snapshots, staff directory, and customers on logout.
+  void clearCache() {
+    if (!enableRemoteSync) return;
+    _remoteSnapshots.clear();
+    _remoteUsers = null;
+    _customers.clear();
+  }
 }

@@ -1235,4 +1235,11 @@ class ProcurementRepository {
       _suppliers.add(supplier);
     }
   }
+
+  /// Clears cached procurement orders and suppliers on logout.
+  void clearCache() {
+    if (!enableRemoteSync) return;
+    _orders.clear();
+    _suppliers.clear();
+  }
 }

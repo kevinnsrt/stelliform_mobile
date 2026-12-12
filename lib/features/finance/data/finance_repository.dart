@@ -413,4 +413,11 @@ class FinanceRepository {
       tempoReceivables: 8750000 + liveTempo,
     );
   }
+
+  /// Clears cached P&L summaries and expenses on logout.
+  void clearCache() {
+    if (!enableRemoteSync) return;
+    _syncedPnlByPeriod.clear();
+    _expenses.clear();
+  }
 }

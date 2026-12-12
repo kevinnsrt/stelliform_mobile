@@ -173,4 +173,13 @@ class FinanceController extends ChangeNotifier {
     await _repository.togglePayrollPaid(payrollId);
     notifyListeners();
   }
+
+  /// Resets finance period selection and cached reports/expenses on logout.
+  void resetState() {
+    _selectedPeriod = 'Bulan Ini';
+    _errorMessage = null;
+    _lastException = null;
+    _repository.clearCache();
+    notifyListeners();
+  }
 }

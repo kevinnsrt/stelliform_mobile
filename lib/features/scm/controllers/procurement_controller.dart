@@ -330,4 +330,13 @@ class ProcurementController extends ChangeNotifier {
   /// Toggles active status on a Master Supplier.
   Future<bool> toggleSupplierActive(SupplierModel supplier) =>
       updateSupplier(supplier.copyWith(isActive: !supplier.isActive));
+
+  /// Resets procurement filters and cached orders/suppliers on logout.
+  void resetState() {
+    _supplierSearch = '';
+    _errorMessage = null;
+    _lastException = null;
+    _repository.clearCache();
+    notifyListeners();
+  }
 }
