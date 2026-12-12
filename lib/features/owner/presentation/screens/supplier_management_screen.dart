@@ -2,15 +2,21 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:stelliform_mobile/app/config/app_colors.dart';
 import 'package:stelliform_mobile/app/config/routes.dart';
+import 'package:stelliform_mobile/core/widgets/app_search_bar.dart';
+import 'package:stelliform_mobile/core/widgets/app_surface_card.dart';
 import 'package:stelliform_mobile/core/widgets/custom_button.dart';
 import 'package:stelliform_mobile/core/widgets/custom_textfield.dart';
+import 'package:stelliform_mobile/core/widgets/erp_bottom_nav_bar.dart';
 import 'package:stelliform_mobile/core/widgets/loading_indicator.dart';
+import 'package:stelliform_mobile/core/widgets/pill_filter_row.dart';
+import 'package:stelliform_mobile/core/widgets/role_dashboard_widgets.dart';
+import 'package:stelliform_mobile/core/widgets/status_pill_badge.dart';
 import 'package:stelliform_mobile/features/scm/controllers/procurement_controller.dart';
 import 'package:stelliform_mobile/features/scm/data/models/procurement_model.dart';
 
-/// Master Supplier management screen (`Role: Owner`).
+/// Master Supplier management screen (`Role: Owner`) with circular pastel
+/// initial avatars, soft search bar, and capsule filter pills.
 class SupplierManagementScreen extends StatefulWidget {
-  /// Creates a [SupplierManagementScreen].
   const SupplierManagementScreen({super.key});
 
   @override
@@ -199,58 +205,47 @@ class _SupplierManagementScreenState extends State<SupplierManagementScreen> {
         icon: const Icon(Icons.add_business_rounded),
         label: const Text('Tambah Supplier'),
       ),
+      bottomNavigationBar: ErpBottomNavBar(
+        currentPath: AppRoutes.supplierManagement,
+        onCenterActionOverride: () => _openSupplierDialog(),
+      ),
       body: SafeArea(
         child: Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-              child: CustomTextField(
-                key: const ValueKey('supplier_search_field'),
-                controller: _searchController,
-                hintText: 'Cari nama supplier, PIC, atau telepon...',
-                prefixIcon: Icons.search_rounded,
-                suffixIcon: procurement.supplierSearch.isNotEmpty
-                    ? IconButton(
-                        tooltip: 'Hapus pencarian supplier',
-                        icon: const Icon(Icons.close_rounded, size: 18),
-                        onPressed: () {
-                          _searchController.clear();
-                          procurement.setSupplierSearch('');
-                        },
-                      )
-                    : null,
-                onChanged: procurement.setSupplierSearch,
-              ),
-            ),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Row(
+            Container(
+              color: palette.surface,
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  ChoiceChip(
-                    label: const Text('Semua'),
-                    selected: _activeFilter == null,
-                    onSelected: (_) => setState(() => _activeFilter = null),
+                  AppSearchBar(
+                    fieldKey: const ValueKey('supplier_search_field'),
+                    controller: _searchController,
+                    hintText: 'Cari nama supplier, PIC, atau telepon...',
+                    onChanged: procurement.setSupplierSearch,
+                    onClear: procurement.supplierSearch.isNotEmpty
+                        ? () {
+                            _searchController.clear();
+                            procurement.setSupplierSearch('');
+                          }
+                        : null,
                   ),
-                  const SizedBox(width: 8),
-                  ChoiceChip(
-                    label: const Text('Aktif'),
-                    selected: _activeFilter == true,
-                    onSelected: (_) => setState(() => _activeFilter = true),
-                  ),
-                  const SizedBox(width: 8),
-                  ChoiceChip(
-                    label: const Text('Nonaktif'),
-                    selected: _activeFilter == false,
-                    onSelected: (_) => setState(() => _activeFilter = false),
+                  const SizedBox(height: 10),
+                  PillFilterRow<bool?>(
+                    items: const [
+                      PillFilterItem(value: null, label: 'Semua'),
+                      PillFilterItem(value: true, label: 'Aktif'),
+                      PillFilterItem(value: false, label: 'Nonaktif'),
+                    ],
+                    selectedValue: _activeFilter,
+                    onSelected: (val) => setState(() => _activeFilter = val),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 8),
             if (procurement.errorMessage != null)
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
                 child: ApiErrorBanner(
                   message: procurement.errorMessage!,
                   onRetry: procurement.loadAll,
@@ -290,110 +285,133 @@ class _SupplierManagementScreenState extends State<SupplierManagementScreen> {
                       },
                     )
                   : ListView.builder(
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
                       itemCount: items.length,
                       itemBuilder: (context, index) {
                         final supplier = items[index];
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: Card(
-                            margin: EdgeInsets.zero,
-                            child: Padding(
-                              padding: const EdgeInsets.all(14),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
+                        return AppSurfaceCard(
+                          margin: const EdgeInsets.only(bottom: 12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
                                 children: [
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: Text(
+                                  Container(
+                                    width: 42,
+                                    height: 42,
+                                    decoration: BoxDecoration(
+                                      color: palette.infoBg,
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: Center(
+                                      child: Text(
+                                        buildAvatarInitials(
+                                          supplier.namaSupplier,
+                                        ),
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w800,
+                                          color: palette.info,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
                                           supplier.namaSupplier,
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: TextStyle(
-                                            fontSize: 14.5,
-                                            fontWeight: FontWeight.w700,
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w600,
                                             color: palette.textPrimary,
                                           ),
                                         ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      ErpStatusBadge(
-                                        label: supplier.isActive
-                                            ? 'Aktif'
-                                            : 'Nonaktif',
-                                        color: supplier.isActive
-                                            ? palette.success
-                                            : palette.textMuted,
-                                        backgroundColor: supplier.isActive
-                                            ? palette.successSoft
-                                            : palette.surfaceMuted,
-                                      ),
-                                    ],
-                                  ),
-                                  if (supplier.kontakPerson.isNotEmpty ||
-                                      supplier.telepon.isNotEmpty) ...[
-                                    const SizedBox(height: 6),
-                                    Text(
-                                      [
-                                        if (supplier.kontakPerson.isNotEmpty)
-                                          'PIC: ${supplier.kontakPerson}',
-                                        if (supplier.telepon.isNotEmpty)
-                                          supplier.telepon,
-                                      ].join(' • '),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 12.5,
-                                        color: palette.textSecondary,
-                                      ),
-                                    ),
-                                  ],
-                                  if (supplier.alamat.isNotEmpty) ...[
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      supplier.alamat,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: palette.textMuted,
-                                      ),
-                                    ),
-                                  ],
-                                  const SizedBox(height: 10),
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: OutlinedButton.icon(
-                                          onPressed: () => _openSupplierDialog(
-                                            existing: supplier,
-                                          ),
-                                          icon: const Icon(
-                                            Icons.edit_outlined,
-                                            size: 16,
-                                          ),
-                                          label: const Text(
-                                            'Edit Data',
+                                        if (supplier.kontakPerson.isNotEmpty ||
+                                            supplier.telepon.isNotEmpty)
+                                          Text(
+                                            [
+                                              if (supplier
+                                                  .kontakPerson
+                                                  .isNotEmpty)
+                                                'PIC: ${supplier.kontakPerson}',
+                                              if (supplier.telepon.isNotEmpty)
+                                                supplier.telepon,
+                                            ].join(' • '),
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              color: palette.textSecondary,
+                                            ),
                                           ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 10),
-                                      Switch.adaptive(
-                                        key: ValueKey(
-                                          'supplier_active_${supplier.id}',
-                                        ),
-                                        value: supplier.isActive,
-                                        onChanged: (_) => procurement
-                                            .toggleSupplierActive(supplier),
-                                      ),
-                                    ],
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Flexible(
+                                    child: StatusPillBadge(
+                                      label: supplier.isActive
+                                          ? 'Aktif'
+                                          : 'Nonaktif',
+                                      color: supplier.isActive
+                                          ? palette.success
+                                          : palette.textMuted,
+                                      backgroundColor: supplier.isActive
+                                          ? palette.successBg
+                                          : palette.pillInactiveFill,
+                                    ),
                                   ),
                                 ],
                               ),
-                            ),
+                              if (supplier.alamat.isNotEmpty) ...[
+                                const SizedBox(height: 8),
+                                Text(
+                                  supplier.alamat,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: palette.textSecondary,
+                                  ),
+                                ),
+                              ],
+                              const SizedBox(height: 12),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: OutlinedButton.icon(
+                                      onPressed: () => _openSupplierDialog(
+                                        existing: supplier,
+                                      ),
+                                      icon: const Icon(
+                                        Icons.edit_outlined,
+                                        size: 16,
+                                      ),
+                                      label: const Text(
+                                        'Edit Data',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Switch.adaptive(
+                                    key: ValueKey(
+                                      'supplier_active_${supplier.id}',
+                                    ),
+                                    value: supplier.isActive,
+                                    onChanged: (_) => procurement
+                                        .toggleSupplierActive(supplier),
+                                  ),
+                                ],
+                              ),
+                            ],
                           ),
                         );
                       },

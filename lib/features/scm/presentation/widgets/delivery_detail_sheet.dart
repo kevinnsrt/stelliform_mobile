@@ -6,22 +6,22 @@ import 'package:stelliform_mobile/app/config/app_colors.dart';
 import 'package:stelliform_mobile/app/utils/currency_formatter.dart';
 import 'package:stelliform_mobile/app/utils/date_formatter.dart';
 import 'package:stelliform_mobile/core/network/api_endpoints.dart';
+import 'package:stelliform_mobile/core/widgets/app_surface_card.dart';
 import 'package:stelliform_mobile/core/widgets/custom_button.dart';
 import 'package:stelliform_mobile/core/widgets/loading_indicator.dart';
+import 'package:stelliform_mobile/core/widgets/status_pill_badge.dart';
 import 'package:stelliform_mobile/features/auth/controllers/auth_controller.dart';
 import 'package:stelliform_mobile/features/auth/data/auth_models.dart';
 import 'package:stelliform_mobile/features/scm/controllers/scm_controller.dart';
 import 'package:stelliform_mobile/features/scm/data/scm_models.dart';
 
-/// Bottom sheet showing delivery details, conditional Proof of Delivery (POD)
-/// when `DELIVERED`, and Finance verification action.
+/// Bottom sheet showing delivery details, framed Proof of Delivery (POD) photo
+/// and signature preview cards when `DELIVERED`, and Finance verification action.
 class DeliveryDetailSheet extends StatelessWidget {
-  /// Creates a [DeliveryDetailSheet] for [order].
   const DeliveryDetailSheet({required this.order, super.key});
 
   final DeliveryOrder order;
 
-  /// Opens [DeliveryDetailSheet] as a modal bottom sheet.
   static Future<void> show(BuildContext context, DeliveryOrder order) {
     final palette = AppColors.of(context);
     return showModalBottomSheet<void>(
@@ -30,13 +30,12 @@ class DeliveryDetailSheet extends StatelessWidget {
       useSafeArea: true,
       backgroundColor: palette.surface,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (_) => DeliveryDetailSheet(order: order),
     );
   }
 
-  /// Resolves relative Laravel storage paths against [ApiEndpoints.baseUrl].
   static String? resolveMediaUrl(String? rawPath) {
     final path = rawPath?.trim();
     if (path == null || path.isEmpty) return null;
@@ -157,24 +156,24 @@ class DeliveryDetailSheet extends StatelessWidget {
 
     return DraggableScrollableSheet(
       expand: false,
-      initialChildSize: 0.82,
+      initialChildSize: 0.84,
       minChildSize: 0.5,
       maxChildSize: 0.95,
       builder: (context, scrollController) => Column(
         children: [
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           Container(
             width: 40,
             height: 4,
             decoration: BoxDecoration(
               color: palette.border,
-              borderRadius: BorderRadius.circular(2),
+              borderRadius: BorderRadius.circular(999),
             ),
           ),
           Expanded(
             child: ListView(
               controller: scrollController,
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+              padding: const EdgeInsets.fromLTRB(18, 14, 18, 24),
               children: [
                 Row(
                   children: [
@@ -185,7 +184,7 @@ class DeliveryDetailSheet extends StatelessWidget {
                           Text(
                             current.suratJalanNumber,
                             style: TextStyle(
-                              fontSize: 17,
+                              fontSize: 18,
                               fontWeight: FontWeight.w800,
                               color: palette.textPrimary,
                             ),
@@ -201,19 +200,21 @@ class DeliveryDetailSheet extends StatelessWidget {
                         ],
                       ),
                     ),
-                    ErpStatusBadge(
-                      label: current.isFinanceVerified
-                          ? 'Verified'
-                          : current.status.label,
-                      icon: current.isFinanceVerified
-                          ? Icons.verified_rounded
-                          : current.status.icon,
-                      color: current.isFinanceVerified
-                          ? palette.success
-                          : current.status.colorFor(palette),
-                      backgroundColor: current.isFinanceVerified
-                          ? palette.successSoft
-                          : current.status.softColorFor(palette),
+                    Flexible(
+                      child: StatusPillBadge(
+                        label: current.isFinanceVerified
+                            ? 'Terverifikasi'
+                            : current.status.label,
+                        icon: current.isFinanceVerified
+                            ? Icons.verified_rounded
+                            : current.status.icon,
+                        color: current.isFinanceVerified
+                            ? palette.success
+                            : current.status.colorFor(palette),
+                        backgroundColor: current.isFinanceVerified
+                            ? palette.successBg
+                            : current.status.softColorFor(palette),
+                      ),
                     ),
                     const SizedBox(width: 4),
                     IconButton(
@@ -224,7 +225,7 @@ class DeliveryDetailSheet extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 16),
                 _SectionCard(
                   title: 'Informasi Pengiriman',
                   children: [
@@ -277,25 +278,23 @@ class DeliveryDetailSheet extends StatelessWidget {
                       : current.items
                             .map(
                               (item) => Padding(
-                                padding: const EdgeInsets.only(bottom: 6),
+                                padding: const EdgeInsets.only(bottom: 8),
                                 child: Row(
                                   children: [
                                     Expanded(
                                       child: Text(
                                         item.productName,
                                         style: TextStyle(
-                                          fontSize: 13,
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w500,
                                           color: palette.textPrimary,
                                         ),
                                       ),
                                     ),
-                                    Text(
-                                      item.quantityLabel,
-                                      style: TextStyle(
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w600,
-                                        color: palette.textSecondary,
-                                      ),
+                                    StatusPillBadge(
+                                      label: item.quantityLabel,
+                                      color: palette.primary,
+                                      backgroundColor: palette.primarySoft,
                                     ),
                                   ],
                                 ),
@@ -320,7 +319,7 @@ class DeliveryDetailSheet extends StatelessWidget {
                             ? DateFormatter.formatDateTime(current.deliveredAt!)
                             : '-',
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 10),
                       Text(
                         'Foto Bukti Pengantaran (Tap untuk perbesar)',
                         style: TextStyle(
@@ -335,7 +334,7 @@ class DeliveryDetailSheet extends StatelessWidget {
                         bytes: current.proofPhotoBytes,
                         imageUrl: resolveMediaUrl(current.proofPhotoPath),
                         emptyLabel: 'Foto bukti pengantaran belum tersedia.',
-                        height: 180,
+                        height: 184,
                         onZoom: (bytes, url) => _openZoomDialog(
                           context,
                           title: 'Foto Bukti Pengantaran',
@@ -343,7 +342,7 @@ class DeliveryDetailSheet extends StatelessWidget {
                           url: url,
                         ),
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 14),
                       Text(
                         'Tanda Tangan Penerima (TTD)',
                         style: TextStyle(
@@ -358,7 +357,7 @@ class DeliveryDetailSheet extends StatelessWidget {
                         bytes: current.signatureBytes,
                         imageUrl: resolveMediaUrl(current.signaturePath),
                         emptyLabel: 'Tanda tangan penerima belum tersedia.',
-                        height: 130,
+                        height: 136,
                         backgroundColor: Colors.white,
                         fit: BoxFit.contain,
                         onZoom: (bytes, url) => _openZoomDialog(
@@ -378,13 +377,13 @@ class DeliveryDetailSheet extends StatelessWidget {
                       key: ValueKey('delivery_verified_badge_${current.id}'),
                       padding: const EdgeInsets.symmetric(
                         horizontal: 14,
-                        vertical: 12,
+                        vertical: 13,
                       ),
                       decoration: BoxDecoration(
-                        color: palette.successSoft,
-                        borderRadius: BorderRadius.circular(10),
+                        color: palette.successBg,
+                        borderRadius: BorderRadius.circular(14),
                         border: Border.all(
-                          color: palette.success.withValues(alpha: 0.4),
+                          color: palette.success.withValues(alpha: 0.35),
                         ),
                       ),
                       child: Row(
@@ -413,6 +412,7 @@ class DeliveryDetailSheet extends StatelessWidget {
                       key: ValueKey('finance_verify_delivery_${current.id}'),
                       label: 'Verifikasi Pengantaran / Insentif',
                       icon: Icons.verified_user_rounded,
+                      variant: CustomButtonVariant.executive,
                       isLoading: scm.isSubmitting,
                       onPressed: scm.isSubmitting
                           ? null
@@ -437,20 +437,16 @@ class _SectionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = AppColors.of(context);
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: palette.surfaceMuted,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: palette.border),
-      ),
+    return AppSurfaceCard(
+      backgroundColor: palette.surfaceMuted,
+      padding: const EdgeInsets.all(15),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             title,
             style: TextStyle(
-              fontSize: 13.5,
+              fontSize: 14,
               fontWeight: FontWeight.w700,
               color: palette.textPrimary,
             ),
@@ -485,17 +481,17 @@ class _InfoRow extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                value,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                  color: palette.textPrimary,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
+          Expanded(
+            child: Text(
+              value,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: palette.textPrimary,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
+          ),
         ],
       ),
     );
@@ -525,15 +521,16 @@ class _PodImagePreview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = AppColors.of(context);
-    final hasImage = bytes != null || (imageUrl != null && imageUrl!.isNotEmpty);
+    final hasImage =
+        bytes != null || (imageUrl != null && imageUrl!.isNotEmpty);
 
     if (!hasImage) {
       return Container(
-        height: 84,
+        height: 88,
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: palette.surface,
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(16),
           border: Border.all(color: palette.border),
         ),
         child: Text(
@@ -545,14 +542,14 @@ class _PodImagePreview extends StatelessWidget {
 
     return InkWell(
       onTap: () => onZoom(bytes, imageUrl),
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(16),
       child: Container(
         height: height,
         width: double.infinity,
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
           color: backgroundColor ?? palette.surface,
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(16),
           border: Border.all(color: palette.border),
         ),
         child: Stack(
@@ -591,12 +588,15 @@ class _PodImagePreview extends StatelessWidget {
                 ),
               ),
             Positioned(
-              right: 8,
-              bottom: 8,
+              right: 10,
+              bottom: 10,
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
                 decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.6),
+                  color: AppColors.executiveNavy.withValues(alpha: 0.78),
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: const Row(
@@ -606,7 +606,11 @@ class _PodImagePreview extends StatelessWidget {
                     SizedBox(width: 4),
                     Text(
                       'Perbesar',
-                      style: TextStyle(fontSize: 11, color: Colors.white),
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.white,
+                      ),
                     ),
                   ],
                 ),

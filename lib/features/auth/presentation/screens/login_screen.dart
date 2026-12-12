@@ -3,14 +3,15 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:stelliform_mobile/app/config/app_colors.dart';
 import 'package:stelliform_mobile/core/widgets/app_footer.dart';
+import 'package:stelliform_mobile/core/widgets/app_surface_card.dart';
 import 'package:stelliform_mobile/core/widgets/custom_button.dart';
 import 'package:stelliform_mobile/core/widgets/custom_textfield.dart';
 import 'package:stelliform_mobile/core/widgets/loading_indicator.dart';
 import 'package:stelliform_mobile/features/auth/controllers/auth_controller.dart';
 
-/// Clean minimalist enterprise login screen without demo quick-access shortcuts.
+/// Executive ERP login screen with soft-indigo emblem, two-tone headline,
+/// 14px rounded inputs, and Deep Midnight Navy primary CTA.
 class LoginScreen extends StatefulWidget {
-  /// Creates a [LoginScreen].
   const LoginScreen({super.key});
 
   @override
@@ -33,6 +34,8 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<void> _handleLogin() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
     final auth = context.read<AuthController>();
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final palette = AppColors.of(context);
     final success = await auth.login(
       email: _emailController.text,
       password: _passwordController.text,
@@ -50,11 +53,32 @@ class _LoginScreenState extends State<LoginScreen> {
         ApiErrorFeedback.showSnackBar(
           context,
           ex ?? auth.errorMessage,
-          fallbackMessage: 'Gagal masuk ke aplikasi. Periksa kredensial Anda.',
+          fallbackMessage: 'Terdapat kesalahan pada data yang Anda masukkan.',
         );
       }
       return;
     }
+
+    final userName = auth.currentUser?.name.trim();
+    final welcomeMessage = (userName != null && userName.isNotEmpty)
+        ? 'Login berhasil, selamat datang $userName'
+        : 'Login berhasil, selamat datang!';
+    messenger
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          backgroundColor: palette.success,
+          behavior: SnackBarBehavior.fixed,
+          duration: const Duration(seconds: 2),
+          content: Text(
+            welcomeMessage,
+            style: TextStyle(
+              color: palette.onSuccess,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      );
 
     final role = auth.currentRole;
     if (role != null) {
@@ -66,6 +90,7 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget build(BuildContext context) {
     final auth = context.watch<AuthController>();
     final palette = AppColors.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
       appBar: AppBar(
@@ -82,65 +107,63 @@ class _LoginScreenState extends State<LoginScreen> {
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 420),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 46,
-                        height: 46,
-                        decoration: BoxDecoration(
-                          color: palette.primarySoft,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: palette.primary.withValues(alpha: 0.35),
-                          ),
-                        ),
-                        child: Icon(
-                          Icons.construction_rounded,
-                          color: palette.primary,
-                          size: 24,
-                        ),
+                  Center(
+                    child: Container(
+                      width: 64,
+                      height: 64,
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? palette.primarySoft
+                            : AppColors.indigoSoft,
+                        borderRadius: BorderRadius.circular(18),
                       ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Dobrak Mandiri ERP',
-                              style: TextStyle(
-                                color: palette.textPrimary,
-                                fontSize: 19,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: -0.3,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              'TB. Dobrak Mandiri • Toko Bangunan & Logistik',
-                              style: TextStyle(
-                                color: palette.textSecondary,
-                                fontSize: 12.5,
-                              ),
-                            ),
-                          ],
-                        ),
+                      child: Icon(
+                        Icons.layers_rounded,
+                        color: palette.primary,
+                        size: 32,
                       ),
-                    ],
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  RichText(
+                    textAlign: TextAlign.center,
+                    text: TextSpan(
+                      style: TextStyle(
+                        fontFamily: Theme.of(
+                          context,
+                        ).textTheme.headlineSmall?.fontFamily,
+                        fontSize: 23,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.4,
+                        height: 1.25,
+                      ),
+                      children: [
+                        TextSpan(
+                          text: 'Stelliform',
+                          style: TextStyle(color: palette.primary),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Dobrak Mandiri ERP',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: palette.textSecondary,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                   const SizedBox(height: 24),
-                  Container(
-                    padding: const EdgeInsets.all(20),
-                    decoration: BoxDecoration(
-                      color: palette.surface,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: palette.border),
-                    ),
+                  AppSurfaceCard(
+                    padding: const EdgeInsets.all(22),
                     child: Form(
                       key: _formKey,
                       child: Column(
@@ -217,10 +240,11 @@ class _LoginScreenState extends State<LoginScreen> {
                               onDismiss: auth.clearError,
                             ),
                           ],
-                          const SizedBox(height: 20),
+                          const SizedBox(height: 22),
                           CustomButton(
                             label: 'Masuk ke ERP',
                             icon: Icons.login_rounded,
+                            variant: CustomButtonVariant.executive,
                             isLoading: auth.isLoading,
                             onPressed: _handleLogin,
                           ),
@@ -228,7 +252,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 18),
                   const AppFooter(),
                 ],
               ),

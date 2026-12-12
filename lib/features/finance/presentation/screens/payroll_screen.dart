@@ -1,20 +1,24 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:stelliform_mobile/app/config/app_colors.dart';
 import 'package:stelliform_mobile/app/config/routes.dart';
 import 'package:stelliform_mobile/app/utils/currency_formatter.dart';
+import 'package:stelliform_mobile/core/widgets/app_surface_card.dart';
 import 'package:stelliform_mobile/core/widgets/custom_button.dart';
 import 'package:stelliform_mobile/core/widgets/custom_textfield.dart';
+import 'package:stelliform_mobile/core/widgets/erp_bottom_nav_bar.dart';
 import 'package:stelliform_mobile/core/widgets/loading_indicator.dart';
+import 'package:stelliform_mobile/core/widgets/pill_filter_row.dart';
+import 'package:stelliform_mobile/core/widgets/role_dashboard_widgets.dart';
+import 'package:stelliform_mobile/core/widgets/status_pill_badge.dart';
 import 'package:stelliform_mobile/features/auth/controllers/auth_controller.dart';
 import 'package:stelliform_mobile/features/finance/controllers/payroll_controller.dart';
 import 'package:stelliform_mobile/features/finance/data/models/payroll_model.dart';
 import 'package:stelliform_mobile/features/finance/presentation/screens/payroll_detail_sheet.dart';
 
-/// Employee & driver payroll management screen for Finance and Owner roles.
+/// Employee & driver payroll management screen with clean white payslip cards,
+/// circular pastel avatars, and pastel status badges.
 class PayrollScreen extends StatefulWidget {
-  /// Creates a [PayrollScreen].
   const PayrollScreen({super.key});
 
   @override
@@ -116,7 +120,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
           IconButton(
             tooltip: 'Laba Rugi',
             icon: const Icon(Icons.assessment_outlined),
-            onPressed: () => context.go(AppRoutes.pnlReport),
+            onPressed: () => ErpNavPaths.go(context, AppRoutes.pnlReport),
           ),
         ],
       ),
@@ -127,13 +131,15 @@ class _PayrollScreenState extends State<PayrollScreen> {
         icon: const Icon(Icons.add_card_rounded),
         label: const Text('Buat Draf Gaji'),
       ),
+      bottomNavigationBar: const ErpBottomNavBar(
+        currentPath: AppRoutes.payroll,
+      ),
       body: SafeArea(
         child: RefreshIndicator(
           onRefresh: controller.fetchPayrolls,
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
             children: [
-              // Filter periode bulan, tahun, dan status
               Row(
                 children: [
                   Expanded(
@@ -198,36 +204,20 @@ class _PayrollScreenState extends State<PayrollScreen> {
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    ChoiceChip(
-                      label: const Text('Semua'),
-                      selected: controller.filterStatus == null,
-                      onSelected: (_) => controller.applyFilters(
-                        month: controller.filterMonth,
-                        year: controller.filterYear,
-                        status: null,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    ...PayrollStatus.values.map(
-                      (st) => Padding(
-                        padding: const EdgeInsets.only(right: 6),
-                        child: ChoiceChip(
-                          label: Text(st.label),
-                          selected: controller.filterStatus == st.backendCode,
-                          onSelected: (_) => controller.applyFilters(
-                            month: controller.filterMonth,
-                            year: controller.filterYear,
-                            status: st.backendCode,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
+              const SizedBox(height: 10),
+              PillFilterRow<String?>(
+                items: [
+                  const PillFilterItem(value: null, label: 'Semua'),
+                  ...PayrollStatus.values.map(
+                    (st) =>
+                        PillFilterItem(value: st.backendCode, label: st.label),
+                  ),
+                ],
+                selectedValue: controller.filterStatus,
+                onSelected: (status) => controller.applyFilters(
+                  month: controller.filterMonth,
+                  year: controller.filterYear,
+                  status: status,
                 ),
               ),
               const SizedBox(height: 12),
@@ -238,14 +228,10 @@ class _PayrollScreenState extends State<PayrollScreen> {
                 ),
                 const SizedBox(height: 12),
               ],
-              // Summary card
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: palette.surface,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: palette.border),
-                ),
+              AppSurfaceCard(
+                backgroundColor: palette.executiveNavy,
+                borderColor: palette.executiveSlate,
+                padding: const EdgeInsets.all(18),
                 child: Row(
                   children: [
                     Expanded(
@@ -256,9 +242,10 @@ class _PayrollScreenState extends State<PayrollScreen> {
                             'Total Penggajian (${entries.length} Slip)',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: palette.textSecondary,
+                            style: const TextStyle(
+                              color: Color(0xFFCBD5E1),
                               fontSize: 12.5,
+                              fontWeight: FontWeight.w500,
                             ),
                           ),
                           const SizedBox(height: 4),
@@ -268,23 +255,24 @@ class _PayrollScreenState extends State<PayrollScreen> {
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: palette.textPrimary,
-                              fontSize: 20,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 21,
                               fontWeight: FontWeight.w800,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
+                              fontFeatures: [FontFeature.tabularFigures()],
                             ),
                           ),
                         ],
                       ),
                     ),
                     const SizedBox(width: 8),
-                    ErpStatusBadge(
-                      label: '${controller.paidCount}/${entries.length} Dibayar',
-                      color: palette.primary,
-                      backgroundColor: palette.primarySoft,
+                    Flexible(
+                      child: StatusPillBadge(
+                        label:
+                            '${controller.paidCount}/${entries.length} Dibayar',
+                        color: Colors.white,
+                        backgroundColor: AppColors.lightPrimary,
+                      ),
                     ),
                   ],
                 ),
@@ -335,138 +323,145 @@ class _PayrollScreenState extends State<PayrollScreen> {
                 )
               else
                 ...entries.map(
-                  (entry) => Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: Card(
-                      margin: EdgeInsets.zero,
-                      clipBehavior: Clip.antiAlias,
-                      child: InkWell(
-                        onTap: () => showPayrollDetailSheet(
-                          context,
-                          payroll: entry,
-                          onLoadDetail: controller.fetchPayrollDetail,
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.all(14),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
+                  (entry) => AppSurfaceCard(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    onTap: () => showPayrollDetailSheet(
+                      context,
+                      payroll: entry,
+                      onLoadDetail: controller.fetchPayrollDetail,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Container(
+                              width: 42,
+                              height: 42,
+                              decoration: BoxDecoration(
+                                color: palette.primarySoft,
+                                shape: BoxShape.circle,
+                              ),
+                              child: Center(
+                                child: Text(
+                                  buildAvatarInitials(entry.namaKaryawan),
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: palette.primary,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          entry.nomorSlip,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: 11.5,
-                                            fontWeight: FontWeight.w700,
-                                            color: palette.primary,
-                                          ),
-                                        ),
-                                        Text(
-                                          entry.namaKaryawan,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: 15,
-                                            fontWeight: FontWeight.w700,
-                                            color: palette.textPrimary,
-                                          ),
-                                        ),
-                                        Text(
-                                          '${entry.roleKaryawan} • ${entry.periodLabel}',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            color: palette.textSecondary,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  ErpStatusBadge(
-                                    label: entry.status.label,
-                                    color: entry.status.colorFor(palette),
-                                    backgroundColor: entry.status.softColorFor(
-                                      palette,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 10),
-                              _PayrollRow(
-                                label: 'Gaji Pokok',
-                                value: CurrencyFormatter.formatIdr(
-                                  entry.gajiPokok,
-                                ),
-                              ),
-                              _PayrollRow(
-                                label: 'Insentif Delivery',
-                                value: CurrencyFormatter.formatIdr(
-                                  entry.totalInsentif,
-                                ),
-                              ),
-                              if (entry.totalPotongan > 0)
-                                _PayrollRow(
-                                  label: 'Potongan',
-                                  value:
-                                      '-${CurrencyFormatter.formatIdr(entry.totalPotongan)}',
-                                ),
-                              const Divider(height: 18),
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
                                   Text(
-                                    'Gaji Bersih',
+                                    entry.nomorSlip,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
-                                      fontSize: 12.5,
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: palette.primary,
+                                    ),
+                                  ),
+                                  Text(
+                                    entry.namaKaryawan,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w600,
+                                      color: palette.textPrimary,
+                                    ),
+                                  ),
+                                  Text(
+                                    '${entry.roleKaryawan} • ${entry.periodLabel}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12,
                                       color: palette.textSecondary,
                                     ),
                                   ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text(
-                                      CurrencyFormatter.formatIdr(
-                                        entry.gajiBersih,
-                                      ),
-                                      textAlign: TextAlign.right,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.w800,
-                                        color: palette.primary,
-                                        fontFeatures: const [
-                                          FontFeature.tabularFigures(),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
                                 ],
                               ),
-                              if (!entry.isPaid) ...[
-                                const SizedBox(height: 10),
-                                CustomButton(
-                                  key: ValueKey('payroll_pay_btn_${entry.id}'),
-                                  label: 'Proses Bayar / Cairkan',
-                                  icon: Icons.check_circle_outline_rounded,
-                                  isLoading: controller.isSubmitting,
-                                  onPressed: () => _confirmAndPay(entry),
+                            ),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: StatusPillBadge(
+                                label: entry.status.label,
+                                color: entry.status.colorFor(palette),
+                                backgroundColor: entry.status.softColorFor(
+                                  palette,
                                 ),
-                              ],
-                            ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        _PayrollRow(
+                          label: 'Gaji Pokok',
+                          value: CurrencyFormatter.formatIdr(entry.gajiPokok),
+                        ),
+                        _PayrollRow(
+                          label: 'Insentif Delivery',
+                          value: CurrencyFormatter.formatIdr(
+                            entry.totalInsentif,
                           ),
                         ),
-                      ),
+                        if (entry.totalPotongan > 0)
+                          _PayrollRow(
+                            label: 'Potongan',
+                            value:
+                                '-${CurrencyFormatter.formatIdr(entry.totalPotongan)}',
+                          ),
+                        const Divider(height: 18),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              'Gaji Bersih',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: palette.textSecondary,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                CurrencyFormatter.formatIdr(entry.gajiBersih),
+                                textAlign: TextAlign.right,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w800,
+                                  color: palette.primary,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (!entry.isPaid) ...[
+                          const SizedBox(height: 12),
+                          CustomButton(
+                            key: ValueKey('payroll_pay_btn_${entry.id}'),
+                            label: 'Proses Bayar / Cairkan',
+                            icon: Icons.check_circle_outline_rounded,
+                            variant: CustomButtonVariant.executive,
+                            isLoading: controller.isSubmitting,
+                            onPressed: () => _confirmAndPay(entry),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
                 ),
@@ -597,7 +592,7 @@ class _PayrollDraftDialogState extends State<_PayrollDraftDialog> {
         showIncentive &&
         rawIncentive.isNotEmpty &&
         (parsedIncentive == null || parsedIncentive < 0);
-    // Kirim null bila non-Gudang atau tidak ada override manual agar server menghitung otomatis.
+    // Send null when non-Gudang or unmodified so server calculates automatically.
     final double? incentive =
         (!showIncentive ||
             rawIncentive.isEmpty ||
@@ -673,7 +668,6 @@ class _PayrollDraftDialogState extends State<_PayrollDraftDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Padding atas mencegah floating label dropdown terpotong.
               const SizedBox(height: 8),
               Row(
                 children: [
@@ -730,8 +724,8 @@ class _PayrollDraftDialogState extends State<_PayrollDraftDialog> {
                 Container(
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: palette.dangerSoft,
-                    borderRadius: BorderRadius.circular(10),
+                    color: palette.dangerBg,
+                    borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: palette.danger),
                   ),
                   child: Column(
@@ -764,44 +758,20 @@ class _PayrollDraftDialogState extends State<_PayrollDraftDialog> {
                 ),
               ),
               const SizedBox(height: 6),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: ChoiceChip(
-                        label: const Text('Semua'),
-                        selected: _role == null,
-                        onSelected: (_) {
-                          setState(() {
-                            _role = null;
-                            _selected = null;
-                            _incentive.text = '0';
-                          });
-                          _loadEmployees();
-                        },
-                      ),
-                    ),
-                    ...roles.map(
-                      (role) => Padding(
-                        padding: const EdgeInsets.only(right: 6),
-                        child: ChoiceChip(
-                          label: Text(role),
-                          selected: _role == role,
-                          onSelected: (_) {
-                            setState(() {
-                              _role = role;
-                              _selected = null;
-                              _incentive.text = '0';
-                            });
-                            _loadEmployees();
-                          },
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+              PillFilterRow<String?>(
+                items: [
+                  const PillFilterItem(value: null, label: 'Semua'),
+                  ...roles.map((r) => PillFilterItem(value: r, label: r)),
+                ],
+                selectedValue: _role,
+                onSelected: (nextRole) {
+                  setState(() {
+                    _role = nextRole;
+                    _selected = null;
+                    _incentive.text = '0';
+                  });
+                  _loadEmployees();
+                },
               ),
               const SizedBox(height: 8),
               Row(
@@ -846,12 +816,12 @@ class _PayrollDraftDialogState extends State<_PayrollDraftDialog> {
                           return Card(
                             margin: const EdgeInsets.only(bottom: 6),
                             shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10),
+                              borderRadius: BorderRadius.circular(14),
                               side: BorderSide(
                                 color: isSelected
                                     ? palette.primary
                                     : palette.border,
-                                width: isSelected ? 2 : 1,
+                                width: isSelected ? 1.8 : 1,
                               ),
                             ),
                             child: ListTile(
@@ -864,6 +834,9 @@ class _PayrollDraftDialogState extends State<_PayrollDraftDialog> {
                                 employee.name,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                               subtitle: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -874,10 +847,10 @@ class _PayrollDraftDialogState extends State<_PayrollDraftDialog> {
                                     crossAxisAlignment:
                                         WrapCrossAlignment.center,
                                     children: [
-                                      ErpStatusBadge(
+                                      StatusPillBadge(
                                         label: employee.role,
                                         color: palette.info,
-                                        backgroundColor: palette.infoSoft,
+                                        backgroundColor: palette.infoBg,
                                       ),
                                       Text(
                                         employee.email,

@@ -194,12 +194,27 @@ class FinanceRepository {
         const {};
     final piutang = dashboardData['piutang_berjalan'] as Map<String, dynamic>?;
     final payrollTotal = await _fetchRemotePaidPayrollTotal(periodLabel);
+    var opExpenses = (labaKotor['pengeluaran_operasional'] as num?)?.toDouble();
+    if (opExpenses == null) {
+      try {
+        final opRes = await _apiClient.get<Map<String, dynamic>>(
+          ApiEndpoints.financeExpenses,
+          queryParameters: query,
+        );
+        final opData = ApiClient.unwrapData(opRes.data);
+        if (opData is Map<String, dynamic>) {
+          opExpenses = (opData['total_nominal'] as num?)?.toDouble();
+        }
+      } catch (_) {
+        // Fallback to 0 when /finance/pengeluaran is unavailable.
+      }
+    }
 
     final summary = PnlSummary(
       periodLabel: periodLabel,
       grossRevenue: (pendapatan['omzet'] as num?)?.toDouble() ?? 0,
       cogs: (labaKotor['hpp'] as num?)?.toDouble() ?? 0,
-      operatingExpenses: 0,
+      operatingExpenses: opExpenses ?? 0,
       payrollTotal: payrollTotal,
       tempoReceivables: (piutang?['nilai'] as num?)?.toDouble() ?? 0,
       transactionCount: (pendapatan['jumlah_transaksi'] as num?)?.toInt() ?? 0,
@@ -241,38 +256,35 @@ class FinanceRepository {
         .fold<double>(0, (sum, slip) => sum + slip.gajiBersih);
   }
 
-  /// Fetches submitted procurements (`GET /finance/pengadaan`) as expense entries.
-  Future<List<ExpenseEntry>> fetchExpenses() async {
+  /// Fetches operational expenses (`GET /api/v1/finance/pengeluaran`).
+  Future<List<ExpenseEntry>> fetchExpenses({String? periodLabel}) async {
     if (!enableRemoteSync || _apiClient == null) {
       return getExpenses();
     }
 
-    try {
-      final res = await _apiClient.get<Map<String, dynamic>>(
-        ApiEndpoints.financeProcurement,
-        queryParameters: {'per_page': 20},
-      );
-      final rawList = ApiClient.unwrapList(res.data);
-      final remoteProcurements = rawList
-          .map(ExpenseEntry.fromProcurementJson)
-          .toList(growable: false);
-
-      // Preserve manually entered local expenses alongside server procurements.
-      for (final item in remoteProcurements.reversed) {
-        final exists = _expenses.any((e) => e.id == item.id);
-        if (!exists) {
-          _expenses.add(item);
-        }
-      }
-    } on ApiException catch (error) {
-      if (error.statusCode != 403 && error.statusCode != 404) {
-        rethrow;
-      }
+    final query = <String, dynamic>{};
+    if (periodLabel != null) {
+      final (dari, sampai) = dateRangeForPeriod(periodLabel);
+      query['dari'] = dari;
+      query['sampai'] = sampai;
     }
+
+    final res = await _apiClient.get<Map<String, dynamic>>(
+      ApiEndpoints.financeExpenses,
+      queryParameters: query.isEmpty ? null : query,
+    );
+    final rawList = ApiClient.unwrapList(res.data);
+    final remoteExpenses = rawList
+        .map(ExpenseEntry.fromJson)
+        .toList(growable: false);
+
+    _expenses
+      ..clear()
+      ..addAll(remoteExpenses.reversed);
     return getExpenses();
   }
 
-  /// Adds a new expense item to the store ledger.
+  /// Adds a new expense item to `POST /api/v1/finance/pengeluaran` (or local cache when offline).
   Future<ExpenseEntry> addExpense({
     required String title,
     required ExpenseCategory category,
@@ -280,6 +292,31 @@ class FinanceRepository {
     required String recordedBy,
     String notes = '',
   }) async {
+    if (enableRemoteSync && _apiClient != null) {
+      final now = DateTime.now();
+      final tanggal =
+          '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+      final res = await _apiClient.post<Map<String, dynamic>>(
+        ApiEndpoints.financeExpenses,
+        data: {
+          'tanggal': tanggal,
+          'kategori': category.backendCode,
+          'deskripsi': title.trim(),
+          if (notes.trim().isNotEmpty) 'keterangan': notes.trim(),
+          'nominal': amount,
+          'metode_pembayaran': 'TUNAI',
+        },
+      );
+      final data = ApiClient.unwrapData(res.data);
+      if (data is! Map<String, dynamic>) {
+        throw const ApiException('Gagal mencatat pengeluaran operasional.');
+      }
+      final created = ExpenseEntry.fromJson(data);
+      _expenses.add(created);
+      _syncedPnlByPeriod.clear();
+      return created;
+    }
+
     final entry = ExpenseEntry(
       id: 'EXP-${(_expenses.length + 1).toString().padLeft(3, '0')}',
       title: title.trim(),
@@ -292,6 +329,17 @@ class FinanceRepository {
     _expenses.add(entry);
     _syncedPnlByPeriod.clear();
     return entry;
+  }
+
+  /// Deletes an operational expense via `DELETE /api/v1/finance/pengeluaran/{id}`.
+  Future<void> deleteExpense(String id) async {
+    if (enableRemoteSync && _apiClient != null) {
+      await _apiClient.delete<Map<String, dynamic>>(
+        ApiEndpoints.financeExpenseById(id),
+      );
+    }
+    _expenses.removeWhere((e) => e.id == id);
+    _syncedPnlByPeriod.clear();
   }
 
   /// Toggles payroll disbursement state for [payrollId].

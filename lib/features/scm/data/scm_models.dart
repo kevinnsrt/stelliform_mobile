@@ -12,10 +12,10 @@ enum DeliveryStatus {
 
   /// Canonical status badge label.
   String get label => switch (this) {
-    DeliveryStatus.pending => 'Pending',
-    DeliveryStatus.inTransit => 'In Transit',
-    DeliveryStatus.delivered => 'Delivered',
-    DeliveryStatus.failed => 'Failed',
+    DeliveryStatus.pending => 'Menunggu',
+    DeliveryStatus.inTransit => 'Dalam Perjalanan',
+    DeliveryStatus.delivered => 'Terkirim',
+    DeliveryStatus.failed => 'Gagal',
   };
 
   /// Indonesian operational description for warehouse and driver teams.

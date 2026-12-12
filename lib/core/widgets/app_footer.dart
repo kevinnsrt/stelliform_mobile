@@ -13,7 +13,7 @@ class AppFooter extends StatelessWidget {
   final EdgeInsetsGeometry padding;
 
   /// Current semantic application version.
-  static const String versionLabel = 'v1.0.0 • © 2026 Dobrak Mandiri ERP';
+  static const String versionLabel = 'v2.0.0 • © 2026 Dobrak Mandiri ERP';
 
   @override
   Widget build(BuildContext context) {

@@ -24,7 +24,9 @@ void main() {
         AppRoutes.financeProcurement,
       );
       expect(
-        PushNotificationService.parseTargetRoute({'type': 'procurement_finance'}),
+        PushNotificationService.parseTargetRoute({
+          'type': 'procurement_finance',
+        }),
         AppRoutes.financeProcurement,
       );
       expect(
@@ -34,7 +36,9 @@ void main() {
         AppRoutes.ownerProcurement,
       );
       expect(
-        PushNotificationService.parseTargetRoute({'type': 'procurement_receive'}),
+        PushNotificationService.parseTargetRoute({
+          'type': 'procurement_receive',
+        }),
         AppRoutes.procurement,
       );
     });

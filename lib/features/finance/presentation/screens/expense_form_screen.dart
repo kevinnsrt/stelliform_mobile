@@ -1,21 +1,22 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:stelliform_mobile/app/config/app_colors.dart';
 import 'package:stelliform_mobile/app/config/routes.dart';
 import 'package:stelliform_mobile/app/utils/currency_formatter.dart';
 import 'package:stelliform_mobile/app/utils/date_formatter.dart';
 import 'package:stelliform_mobile/core/network/feature_flags.dart';
+import 'package:stelliform_mobile/core/widgets/app_surface_card.dart';
 import 'package:stelliform_mobile/core/widgets/custom_button.dart';
 import 'package:stelliform_mobile/core/widgets/custom_textfield.dart';
+import 'package:stelliform_mobile/core/widgets/erp_bottom_nav_bar.dart';
 import 'package:stelliform_mobile/core/widgets/loading_indicator.dart';
+import 'package:stelliform_mobile/core/widgets/status_pill_badge.dart';
 import 'package:stelliform_mobile/features/auth/controllers/auth_controller.dart';
 import 'package:stelliform_mobile/features/finance/controllers/finance_controller.dart';
 import 'package:stelliform_mobile/features/finance/data/finance_models.dart';
 
-/// Minimalist operational expense input form and recent ledger list.
+/// Executive operational expense form and recent ledger list with pastel badges.
 class ExpenseFormScreen extends StatefulWidget {
-  /// Creates an [ExpenseFormScreen].
   const ExpenseFormScreen({super.key});
 
   @override
@@ -84,6 +85,23 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
     );
   }
 
+  Future<void> _deleteExpense(ExpenseEntry expense) async {
+    final finance = context.read<FinanceController>();
+    final ok = await finance.deleteExpense(expense.id);
+    if (!mounted) return;
+    if (!ok) {
+      ApiErrorFeedback.showSnackBar(
+        context,
+        finance.lastException ?? finance.errorMessage,
+        fallbackMessage: 'Gagal menghapus pengeluaran operasional.',
+      );
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Pengeluaran "${expense.title}" dihapus.')),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final finance = context.watch<FinanceController>();
@@ -96,12 +114,15 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
           const ThemeToggleButton(),
           IconButton(
             tooltip: 'Laporan Laba Rugi',
-            onPressed: () => context.go(AppRoutes.pnlReport),
+            onPressed: () => ErpNavPaths.go(context, AppRoutes.pnlReport),
             icon: const Icon(Icons.assessment_outlined),
           ),
         ],
       ),
       drawer: const ErpNavigationDrawer(currentPath: AppRoutes.expenseForm),
+      bottomNavigationBar: const ErpBottomNavBar(
+        currentPath: AppRoutes.expenseForm,
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -117,27 +138,42 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
             ),
             const SizedBox(height: 12),
           ],
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: palette.surface,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: palette.border),
-            ),
+          AppSurfaceCard(
+            padding: const EdgeInsets.all(18),
             child: Form(
               key: _formKey,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'Input Biaya Baru',
-                    style: TextStyle(
-                      fontSize: 15.5,
-                      fontWeight: FontWeight.w700,
-                      color: palette.textPrimary,
-                    ),
+                  Row(
+                    children: [
+                      Container(
+                        width: 38,
+                        height: 38,
+                        decoration: BoxDecoration(
+                          color: palette.primarySoft,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Icon(
+                          Icons.add_card_rounded,
+                          size: 19,
+                          color: palette.primary,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          'Input Biaya Baru',
+                          style: TextStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w700,
+                            color: palette.textPrimary,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 16),
                   CustomTextField(
                     controller: _titleController,
                     label: 'Keterangan Pengeluaran',
@@ -202,11 +238,12 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
                     hintText: 'No. nota atau keterangan lampiran',
                     maxLines: 2,
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 18),
                   if (BackendFeatureFlags.operationalExpensePostSupported)
                     CustomButton(
                       label: 'Simpan Pengeluaran',
                       icon: Icons.save_rounded,
+                      variant: CustomButtonVariant.executive,
                       isLoading: finance.isSubmitting,
                       onPressed: _submitExpense,
                     )
@@ -219,29 +256,30 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
               ),
             ),
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 20),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'Riwayat Pengeluaran Tercatat',
-                style: TextStyle(
-                  fontSize: 14.5,
-                  fontWeight: FontWeight.w700,
-                  color: palette.textPrimary,
+              Expanded(
+                child: Text(
+                  'Riwayat Pengeluaran Tercatat',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: palette.textPrimary,
+                  ),
                 ),
               ),
-              Text(
-                CurrencyFormatter.formatIdr(finance.totalRecordedExpenses),
-                style: TextStyle(
-                  fontWeight: FontWeight.w700,
-                  color: palette.danger,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+              StatusPillBadge(
+                label: CurrencyFormatter.formatIdr(
+                  finance.totalRecordedExpenses,
                 ),
+                color: palette.danger,
+                backgroundColor: palette.dangerBg,
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           if (finance.expenses.isEmpty && !finance.isLoading)
             const ErpEmptyState(
               icon: Icons.receipt_long_outlined,
@@ -250,47 +288,90 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
                   'Biaya solar armada, listrik toko, dan perlengkapan yang disimpan akan muncul di buku kas ini.',
             ),
           ...finance.expenses.map(
-            (expense) => Container(
-              margin: const EdgeInsets.only(bottom: 10),
-              decoration: BoxDecoration(
-                color: palette.surface,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: palette.border),
-              ),
-              child: ListTile(
-                leading: Container(
-                  width: 38,
-                  height: 38,
-                  decoration: BoxDecoration(
-                    color: palette.dangerSoft,
-                    borderRadius: BorderRadius.circular(8),
+            (expense) => AppSurfaceCard(
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.all(14),
+              child: Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: palette.dangerBg,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(
+                      expense.category.icon,
+                      color: palette.dangerIcon,
+                      size: 20,
+                    ),
                   ),
-                  child: Icon(
-                    expense.category.icon,
-                    color: palette.danger,
-                    size: 19,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          expense.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 14.5,
+                            color: palette.textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            StatusPillBadge(
+                              label: expense.category.label,
+                              color: palette.warning,
+                              backgroundColor: palette.warningBg,
+                            ),
+                            Text(
+                              DateFormatter.formatDateTime(expense.date),
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: palette.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                title: Text(
-                  expense.title,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 13.5,
-                    color: palette.textPrimary,
+                  const SizedBox(width: 8),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        CurrencyFormatter.formatIdr(expense.amount),
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 13.5,
+                          color: palette.danger,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Hapus pengeluaran',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: finance.isSubmitting
+                            ? null
+                            : () => _deleteExpense(expense),
+                        icon: Icon(
+                          Icons.delete_outline_rounded,
+                          size: 18,
+                          color: palette.textSecondary,
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-                subtitle: Text(
-                  '${expense.category.label} • ${DateFormatter.formatDateTime(expense.date)}',
-                  style: TextStyle(fontSize: 12, color: palette.textSecondary),
-                ),
-                trailing: Text(
-                  CurrencyFormatter.formatIdr(expense.amount),
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: palette.danger,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
+                ],
               ),
             ),
           ),

@@ -4,11 +4,10 @@ import 'package:stelliform_mobile/app/config/app_colors.dart';
 import 'package:stelliform_mobile/app/config/theme_controller.dart';
 
 /// Visual variant supported by [CustomButton].
-enum CustomButtonVariant { primary, secondary, outline, danger }
+enum CustomButtonVariant { primary, executive, secondary, outline, danger }
 
-/// Reusable flat ERP action button aligned with high-contrast Light & Dark themes.
+/// Reusable ERP action button aligned with executive Light & Dark themes.
 class CustomButton extends StatelessWidget {
-  /// Creates a [CustomButton].
   const CustomButton({
     required this.label,
     required this.onPressed,
@@ -19,22 +18,11 @@ class CustomButton extends StatelessWidget {
     this.variant = CustomButtonVariant.primary,
   });
 
-  /// Button caption text.
   final String label;
-
-  /// Callback triggered when tapped; disabled when `null` or [isLoading] is true.
   final VoidCallback? onPressed;
-
-  /// Optional leading icon displayed before [label].
   final IconData? icon;
-
-  /// Whether a spinner should replace the button content.
   final bool isLoading;
-
-  /// Whether the button expands to fill available horizontal width.
   final bool isFullWidth;
-
-  /// Visual style variant.
   final CustomButtonVariant variant;
 
   @override
@@ -43,6 +31,7 @@ class CustomButton extends StatelessWidget {
     final effectiveOnPressed = isLoading ? null : onPressed;
     final spinnerColor = switch (variant) {
       CustomButtonVariant.primary => palette.onPrimary,
+      CustomButtonVariant.executive => Colors.white,
       CustomButtonVariant.danger => palette.onDanger,
       CustomButtonVariant.outline ||
       CustomButtonVariant.secondary => palette.primary,
@@ -78,9 +67,14 @@ class CustomButton extends StatelessWidget {
             ],
           );
 
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(14),
+    );
+
     final Widget button = switch (variant) {
       CustomButtonVariant.outline => OutlinedButton(
         onPressed: effectiveOnPressed,
+        style: OutlinedButton.styleFrom(shape: shape),
         child: child,
       ),
       CustomButtonVariant.primary => ElevatedButton(
@@ -90,17 +84,31 @@ class CustomButton extends StatelessWidget {
           foregroundColor: palette.onPrimary,
           elevation: 0,
           shadowColor: Colors.transparent,
+          shape: shape,
+        ),
+        child: child,
+      ),
+      CustomButtonVariant.executive => ElevatedButton(
+        onPressed: effectiveOnPressed,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: AppColors.executiveNavy,
+          foregroundColor: Colors.white,
+          disabledBackgroundColor: palette.surfaceMuted,
+          disabledForegroundColor: palette.textMuted,
+          elevation: 0,
+          shadowColor: Colors.transparent,
+          shape: shape,
         ),
         child: child,
       ),
       CustomButtonVariant.secondary => ElevatedButton(
         onPressed: effectiveOnPressed,
         style: ElevatedButton.styleFrom(
-          backgroundColor: palette.surfaceMuted,
+          backgroundColor: palette.pillInactiveFill,
           foregroundColor: palette.textPrimary,
           elevation: 0,
           shadowColor: Colors.transparent,
-          side: BorderSide(color: palette.controlBorder),
+          shape: shape,
         ),
         child: child,
       ),
@@ -111,6 +119,7 @@ class CustomButton extends StatelessWidget {
           foregroundColor: palette.onDanger,
           elevation: 0,
           shadowColor: Colors.transparent,
+          shape: shape,
         ),
         child: child,
       ),
@@ -126,8 +135,9 @@ class CustomButton extends StatelessWidget {
 
 /// Sun/Moon icon button toggling Light and Dark themes with accessible tooltip.
 class ThemeToggleButton extends StatelessWidget {
-  /// Creates a [ThemeToggleButton].
-  const ThemeToggleButton({super.key});
+  const ThemeToggleButton({super.key, this.color});
+
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
@@ -144,7 +154,7 @@ class ThemeToggleButton extends StatelessWidget {
       onPressed: themeController.toggleTheme,
       icon: Icon(
         isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
-        color: palette.textPrimary,
+        color: color ?? palette.textPrimary,
         size: 20,
       ),
     );

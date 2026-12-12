@@ -106,6 +106,8 @@ abstract final class ApiEndpoints {
   static const String financeGrossProfit = '/finance/rekap/laba-kotor';
   static const String financeTransactions = '/finance/rekap/transaksi';
   static const String financeInventoryValue = '/finance/rekap/stok';
+  static const String financeExpenses = '/finance/pengeluaran';
+  static String financeExpenseById(String id) => '/finance/pengeluaran/$id';
   static String financeExportCsv(String type) => '/finance/rekap/$type/ekspor';
 
   // 10b. Payroll (Penggajian)

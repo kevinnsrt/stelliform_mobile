@@ -2,16 +2,20 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:stelliform_mobile/app/config/app_colors.dart';
 import 'package:stelliform_mobile/app/config/routes.dart';
+import 'package:stelliform_mobile/core/widgets/app_surface_card.dart';
 import 'package:stelliform_mobile/core/widgets/custom_button.dart';
 import 'package:stelliform_mobile/core/widgets/custom_textfield.dart';
+import 'package:stelliform_mobile/core/widgets/erp_bottom_nav_bar.dart';
 import 'package:stelliform_mobile/core/widgets/loading_indicator.dart';
+import 'package:stelliform_mobile/core/widgets/role_dashboard_widgets.dart';
+import 'package:stelliform_mobile/core/widgets/status_pill_badge.dart';
 import 'package:stelliform_mobile/features/auth/controllers/auth_controller.dart';
 import 'package:stelliform_mobile/features/auth/data/auth_models.dart';
 import 'package:stelliform_mobile/features/owner/controllers/owner_controller.dart';
 
-/// Minimalist Owner RBAC employee administration screen.
+/// Executive Owner RBAC employee administration screen with circular pastel
+/// initial avatars, role pill badges, and center `+` quick user creation.
 class UserManagementScreen extends StatefulWidget {
-  /// Creates a [UserManagementScreen].
   const UserManagementScreen({super.key});
 
   @override
@@ -226,6 +230,18 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
         actions: [
           const ThemeToggleButton(),
           IconButton(
+            tooltip: 'Master Supplier',
+            icon: const Icon(Icons.factory_outlined),
+            onPressed: () =>
+                ErpNavPaths.go(context, AppRoutes.supplierManagement),
+          ),
+          IconButton(
+            tooltip: 'Master Pelanggan',
+            icon: const Icon(Icons.groups_outlined),
+            onPressed: () =>
+                ErpNavPaths.go(context, AppRoutes.customerManagement),
+          ),
+          IconButton(
             tooltip: 'Muat Ulang Karyawan',
             icon: const Icon(Icons.refresh_rounded),
             onPressed: owner.isUsersLoading ? null : owner.loadUsers,
@@ -238,8 +254,12 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
         icon: const Icon(Icons.person_add_alt_1_rounded),
         label: const Text('Tambah Karyawan'),
       ),
+      bottomNavigationBar: ErpBottomNavBar(
+        currentPath: AppRoutes.userManagement,
+        onCenterActionOverride: _showCreateUserDialog,
+      ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 92),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
         children: [
           if (owner.isUsersLoading)
             Padding(
@@ -266,33 +286,29 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
           ...users.map((user) {
             final isSelf = currentUser?.id == user.id;
             final roleColor = user.role.colorFor(palette);
-            return Container(
-              margin: const EdgeInsets.only(bottom: 10),
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: palette.surface,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: palette.border),
-              ),
+            return AppSurfaceCard(
+              margin: const EdgeInsets.only(bottom: 12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     children: [
                       Container(
-                        width: 40,
-                        height: 40,
+                        width: 44,
+                        height: 44,
                         decoration: BoxDecoration(
-                          color: roleColor.withValues(alpha: palette.softAlpha),
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(
-                            color: roleColor.withValues(alpha: 0.34),
-                          ),
+                          color: roleColor.withValues(alpha: 0.14),
+                          shape: BoxShape.circle,
                         ),
-                        child: Icon(
-                          user.role.icon,
-                          color: roleColor,
-                          size: 20,
+                        child: Center(
+                          child: Text(
+                            buildAvatarInitials(user.name),
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w800,
+                              color: roleColor,
+                            ),
+                          ),
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -300,30 +316,34 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Row(
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
-                                Flexible(
-                                  child: Text(
-                                    user.name,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 14.5,
-                                      color: palette.textPrimary,
-                                    ),
+                                Text(
+                                  user.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 15,
+                                    color: palette.textPrimary,
                                   ),
                                 ),
-                                if (isSelf) ...[
-                                  const SizedBox(width: 6),
-                                  ErpStatusBadge(
+                                StatusPillBadge(
+                                  label: user.role.label,
+                                  color: roleColor,
+                                ),
+                                if (isSelf)
+                                  StatusPillBadge(
                                     label: 'Anda',
                                     color: palette.primary,
                                     backgroundColor: palette.primarySoft,
                                   ),
-                                ],
                               ],
                             ),
+                            const SizedBox(height: 3),
                             Text(
                               '${user.email} • ${user.branchName}',
                               style: TextStyle(
@@ -342,7 +362,7 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                       ),
                     ],
                   ),
-                  const Divider(height: 20),
+                  const Divider(height: 22),
                   Text(
                     'Role Akses',
                     style: TextStyle(
@@ -353,11 +373,11 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                   ),
                   const SizedBox(height: 6),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
                     decoration: BoxDecoration(
-                      color: palette.background,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: palette.controlBorder),
+                      color: palette.surfaceMuted,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: palette.border),
                     ),
                     child: DropdownButton<UserRole>(
                       isExpanded: true,

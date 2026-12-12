@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:stelliform_mobile/app/config/app_colors.dart';
 import 'package:stelliform_mobile/app/config/routes.dart';
 import 'package:stelliform_mobile/app/utils/date_formatter.dart';
+import 'package:stelliform_mobile/core/widgets/app_search_bar.dart';
+import 'package:stelliform_mobile/core/widgets/app_surface_card.dart';
 import 'package:stelliform_mobile/core/widgets/custom_button.dart';
+import 'package:stelliform_mobile/core/widgets/erp_bottom_nav_bar.dart';
 import 'package:stelliform_mobile/core/widgets/loading_indicator.dart';
+import 'package:stelliform_mobile/core/widgets/pill_filter_row.dart';
+import 'package:stelliform_mobile/core/widgets/status_pill_badge.dart';
 import 'package:stelliform_mobile/features/auth/controllers/auth_controller.dart';
 import 'package:stelliform_mobile/features/auth/data/auth_models.dart';
 import 'package:stelliform_mobile/features/scm/controllers/scm_controller.dart';
@@ -13,11 +17,9 @@ import 'package:stelliform_mobile/features/scm/data/scm_models.dart';
 import 'package:stelliform_mobile/features/scm/presentation/widgets/delivery_detail_sheet.dart';
 import 'package:stelliform_mobile/features/scm/presentation/widgets/delivery_pod_sheet.dart';
 
-/// Unified warehouse logistics screen for claiming deliveries ("Ambil"),
-/// starting trips, and submitting Proof of Delivery (POD) as a single
-/// `GUDANG` role.
+/// Unified warehouse logistics & Finance POD verification screen with
+/// overflow-safe status badges, soft search bar, and capsule status filters.
 class DeliveryDispatchScreen extends StatefulWidget {
-  /// Creates a [DeliveryDispatchScreen].
   const DeliveryDispatchScreen({super.key});
 
   @override
@@ -59,8 +61,6 @@ class _DeliveryDispatchScreenState extends State<DeliveryDispatchScreen> {
         deliveryStatus: _statusFilter?.deliveryApiStatus,
       );
 
-  /// Resolves a stable numeric driver ID for both remote numeric IDs and
-  /// offline demo IDs such as `USR-003`.
   int? _resolveDriverId(AuthUser? user) {
     if (user == null) return null;
     final numeric = user.numericId;
@@ -185,7 +185,7 @@ class _DeliveryDispatchScreenState extends State<DeliveryDispatchScreen> {
     await _reloadDeliveries();
     if (!mounted) return;
     _showSuccess(
-      'POD ${order.suratJalanNumber} tersimpan. Pengiriman selesai (DELIVERED).',
+      'POD ${order.suratJalanNumber} tersimpan. Pengiriman selesai.',
     );
   }
 
@@ -205,19 +205,29 @@ class _DeliveryDispatchScreenState extends State<DeliveryDispatchScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          isFinance ? 'Monitoring Pengantaran' : 'Pengantaran & POD Gudang',
+          isFinance ? 'Verifikasi POD & Pengiriman' : 'Pengantaran & POD Gudang',
         ),
         actions: [
           const ThemeToggleButton(),
-          if (!isFinance)
+          if (isFinance)
+            IconButton(
+              tooltip: 'Verifikasi PO Finance',
+              onPressed: () =>
+                  ErpNavPaths.go(context, AppRoutes.financeProcurement),
+              icon: const Icon(Icons.rule_folder_outlined),
+            )
+          else
             IconButton(
               tooltip: 'Stock Opname Gudang',
-              onPressed: () => context.go(AppRoutes.stockOpname),
+              onPressed: () => ErpNavPaths.go(context, AppRoutes.stockOpname),
               icon: const Icon(Icons.inventory_2_outlined),
             ),
         ],
       ),
       drawer: const ErpNavigationDrawer(
+        currentPath: AppRoutes.deliveryDispatch,
+      ),
+      bottomNavigationBar: const ErpBottomNavBar(
         currentPath: AppRoutes.deliveryDispatch,
       ),
       body: RefreshIndicator(
@@ -238,33 +248,39 @@ class _DeliveryDispatchScreenState extends State<DeliveryDispatchScreen> {
               const SizedBox(height: 12),
             ],
             Container(
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: palette.primarySoft,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                  color: palette.primary.withValues(alpha: 0.35),
-                ),
+                color: palette.executiveNavy,
+                borderRadius: BorderRadius.circular(16),
               ),
               child: Row(
                 children: [
-                  Icon(
-                    Icons.person_pin_circle_rounded,
-                    size: 20,
-                    color: palette.primary,
+                  Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      color: palette.executiveSlate,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(
+                      Icons.local_shipping_rounded,
+                      size: 19,
+                      color: Colors.white,
+                    ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Text(
                       user == null
                           ? 'Masuk sebagai petugas gudang untuk mengambil pengiriman.'
                           : isFinance
-                          ? 'Mode Read-Only Finance: Pantau status pengantaran dan verifikasi bukti POD.'
-                          : 'Login sebagai ${user.name}. Tekan "Ambil" untuk mengklaim pengiriman sebagai kurir Anda sendiri.',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: palette.primary,
+                          ? 'Mode Verifikasi Finance: Tinjau foto & TTD POD lalu verifikasi insentif pengantaran.'
+                          : 'Login sebagai ${user.name}. Tekan "Ambil" untuk mengklaim pengiriman sebagai kurir Anda.',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w500,
+                        color: Colors.white,
+                        height: 1.4,
                       ),
                     ),
                   ),
@@ -272,56 +288,42 @@ class _DeliveryDispatchScreenState extends State<DeliveryDispatchScreen> {
               ),
             ),
             const SizedBox(height: 12),
-            TextField(
-              key: const ValueKey('delivery_search'),
+            AppSearchBar(
+              fieldKey: const ValueKey('delivery_search'),
               controller: _searchController,
-              textInputAction: TextInputAction.search,
-              decoration: InputDecoration(
-                hintText: 'Cari nomor pengiriman atau struk',
-                prefixIcon: const Icon(Icons.search_rounded),
-                suffixIcon: IconButton(
-                  tooltip: 'Cari',
-                  icon: const Icon(Icons.arrow_forward_rounded),
-                  onPressed: _reloadDeliveries,
-                ),
-              ),
+              hintText: 'Cari nomor pengiriman atau struk...',
               onSubmitted: (_) => _reloadDeliveries(),
-            ),
-            const SizedBox(height: 12),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  FilterChip(
-                    label: Text('Semua (${scm.deliveries.length})'),
-                    selected: _statusFilter == null,
-                    onSelected: (_) {
-                      setState(() => _statusFilter = null);
-                      _reloadDeliveries();
-                    },
-                  ),
-                  const SizedBox(width: 8),
-                  ...DeliveryStatus.values.map(
-                    (status) => Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: FilterChip(
-                        label: Text(status.label),
-                        selected: _statusFilter == status,
-                        onSelected: (_) {
-                          setState(() {
-                            _statusFilter = _statusFilter == status
-                                ? null
-                                : status;
-                          });
-                          _reloadDeliveries();
-                        },
-                      ),
-                    ),
-                  ),
-                ],
+              trailingAction: IconButton(
+                tooltip: 'Cari',
+                icon: Icon(
+                  Icons.arrow_forward_rounded,
+                  size: 19,
+                  color: palette.primary,
+                ),
+                onPressed: _reloadDeliveries,
               ),
             ),
             const SizedBox(height: 12),
+            PillFilterRow<DeliveryStatus?>(
+              items: [
+                PillFilterItem(
+                  value: null,
+                  label: 'Semua (${scm.totalAllDeliveries})',
+                ),
+                ...DeliveryStatus.values.map(
+                  (st) => PillFilterItem(value: st, label: st.label),
+                ),
+              ],
+              selectedValue: _statusFilter,
+              onSelected: (next) {
+                setState(() {
+                  _statusFilter =
+                      (next != null && _statusFilter == next) ? null : next;
+                });
+                _reloadDeliveries();
+              },
+            ),
+            const SizedBox(height: 14),
             if (orders.isEmpty && !scm.isLoading)
               ErpEmptyState(
                 icon: Icons.local_shipping_outlined,
@@ -350,19 +352,13 @@ class _DeliveryDispatchScreenState extends State<DeliveryDispatchScreen> {
                 },
               ),
             ...orders.map(
-              (order) => InkWell(
+              (order) => AppSurfaceCard(
                 key: ValueKey('delivery_card_${order.id}'),
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(16),
+                accentStripeColor: order.status.colorFor(palette),
                 onTap: () => DeliveryDetailSheet.show(context, order),
-                borderRadius: BorderRadius.circular(10),
-                child: Container(
-                  margin: const EdgeInsets.only(bottom: 10),
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: palette.surface,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: palette.border),
-                  ),
-                  child: Column(
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
@@ -377,10 +373,11 @@ class _DeliveryDispatchScreenState extends State<DeliveryDispatchScreen> {
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontSize: 15,
-                                  fontWeight: FontWeight.w700,
+                                  fontWeight: FontWeight.w600,
                                   color: palette.textPrimary,
                                 ),
                               ),
+                              const SizedBox(height: 2),
                               Text(
                                 '${order.invoiceNumber} • ${DateFormatter.formatDateTime(order.scheduledAt)}',
                                 maxLines: 1,
@@ -394,61 +391,84 @@ class _DeliveryDispatchScreenState extends State<DeliveryDispatchScreen> {
                           ),
                         ),
                         const SizedBox(width: 8),
-                        ErpStatusBadge(
-                          label: order.status.label,
-                          icon: order.status.icon,
-                          color: order.status.colorFor(palette),
-                          backgroundColor: order.status.softColorFor(palette),
+                        Flexible(
+                          child: StatusPillBadge(
+                            label: order.status.label,
+                            icon: order.status.icon,
+                            color: order.status.colorFor(palette),
+                            backgroundColor: order.status.softColorFor(palette),
+                          ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 10),
-                    Text(
-                      order.customerName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        color: palette.textPrimary,
-                      ),
-                    ),
-                    Text(
-                      order.destinationAddress,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: palette.textSecondary,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: order.items
-                          .map(
-                            (item) => Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 4,
-                              ),
-                              decoration: BoxDecoration(
-                                color: palette.surfaceMuted,
-                                borderRadius: BorderRadius.circular(6),
-                                border: Border.all(color: palette.border),
-                              ),
-                              child: Text(
-                                '${item.productName} (${item.quantityLabel})',
+                    const SizedBox(height: 12),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.location_on_outlined,
+                          size: 16,
+                          color: palette.primary,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                order.customerName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 13.5,
                                   color: palette.textPrimary,
                                 ),
                               ),
-                            ),
-                          )
-                          .toList(),
+                              Text(
+                                order.destinationAddress,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: palette.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
-                    const Divider(height: 20),
+                    if (order.items.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: order.items
+                            .map(
+                              (item) => Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: palette.pillInactiveFill,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  '${item.productName} (${item.quantityLabel})',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w500,
+                                    color: palette.textPrimary,
+                                  ),
+                                ),
+                              ),
+                            )
+                            .toList(),
+                      ),
+                    ],
+                    const Divider(height: 22),
                     Row(
                       children: [
                         Icon(
@@ -477,7 +497,6 @@ class _DeliveryDispatchScreenState extends State<DeliveryDispatchScreen> {
                     _buildAction(order, user, scm),
                   ],
                 ),
-                ),
               ),
             ),
           ],
@@ -500,7 +519,7 @@ class _DeliveryDispatchScreenState extends State<DeliveryDispatchScreen> {
                 key: ValueKey('delivery_delivered_badge_${order.id}'),
                 label: order.isFinanceVerified
                     ? 'Terverifikasi Finance'
-                    : 'Delivered • Perlu Verifikasi',
+                    : 'Terkirim • Perlu Verifikasi',
                 icon: Icons.verified_rounded,
                 color: order.isFinanceVerified ? palette.success : palette.info,
               ),
@@ -538,7 +557,7 @@ class _DeliveryDispatchScreenState extends State<DeliveryDispatchScreen> {
             Expanded(
               child: _statusBadge(
                 key: ValueKey('delivery_delivered_badge_${order.id}'),
-                label: 'Selesai / Delivered',
+                label: 'Terkirim / Selesai',
                 icon: Icons.verified_rounded,
                 color: palette.success,
               ),
@@ -590,8 +609,9 @@ class _DeliveryDispatchScreenState extends State<DeliveryDispatchScreen> {
         if (_isClaimedByCurrentUser(order, user)) {
           return CustomButton(
             key: ValueKey('delivery_pod_${order.id}'),
-            label: 'Selesaikan / Upload POD',
+            label: 'Selesaikan / Unggah POD',
             icon: Icons.verified_rounded,
+            variant: CustomButtonVariant.executive,
             onPressed: () => _uploadPod(order),
           );
         }
@@ -610,12 +630,7 @@ class _DeliveryDispatchScreenState extends State<DeliveryDispatchScreen> {
   }) {
     return Align(
       alignment: Alignment.centerLeft,
-      child: ErpStatusBadge(
-        key: key,
-        label: label,
-        icon: icon,
-        color: color,
-      ),
+      child: StatusPillBadge(key: key, label: label, icon: icon, color: color),
     );
   }
 }

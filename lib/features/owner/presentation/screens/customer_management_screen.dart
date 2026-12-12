@@ -2,15 +2,20 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:stelliform_mobile/app/config/app_colors.dart';
 import 'package:stelliform_mobile/app/config/routes.dart';
+import 'package:stelliform_mobile/core/widgets/app_search_bar.dart';
+import 'package:stelliform_mobile/core/widgets/app_surface_card.dart';
 import 'package:stelliform_mobile/core/widgets/custom_button.dart';
 import 'package:stelliform_mobile/core/widgets/custom_textfield.dart';
+import 'package:stelliform_mobile/core/widgets/erp_bottom_nav_bar.dart';
 import 'package:stelliform_mobile/core/widgets/loading_indicator.dart';
+import 'package:stelliform_mobile/core/widgets/pill_filter_row.dart';
+import 'package:stelliform_mobile/core/widgets/role_dashboard_widgets.dart';
+import 'package:stelliform_mobile/core/widgets/status_pill_badge.dart';
 import 'package:stelliform_mobile/features/cashier/data/cashier_models.dart';
 import 'package:stelliform_mobile/features/owner/controllers/owner_controller.dart';
 
 /// Master Customer (Pelanggan & Kontraktor) management screen (`Role: Owner`).
 class CustomerManagementScreen extends StatefulWidget {
-  /// Creates a [CustomerManagementScreen].
   const CustomerManagementScreen({super.key});
 
   @override
@@ -177,58 +182,47 @@ class _CustomerManagementScreenState extends State<CustomerManagementScreen> {
         icon: const Icon(Icons.person_add_alt_1_rounded),
         label: const Text('Tambah Pelanggan'),
       ),
+      bottomNavigationBar: ErpBottomNavBar(
+        currentPath: AppRoutes.customerManagement,
+        onCenterActionOverride: () => _openCustomerDialog(),
+      ),
       body: SafeArea(
         child: Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-              child: CustomTextField(
-                key: const ValueKey('customer_search_field'),
-                controller: _searchController,
-                hintText: 'Cari nama pelanggan, telepon, atau alamat...',
-                prefixIcon: Icons.search_rounded,
-                suffixIcon: owner.customerSearch.isNotEmpty
-                    ? IconButton(
-                        tooltip: 'Hapus pencarian pelanggan',
-                        icon: const Icon(Icons.close_rounded, size: 18),
-                        onPressed: () {
-                          _searchController.clear();
-                          owner.setCustomerSearch('');
-                        },
-                      )
-                    : null,
-                onChanged: owner.setCustomerSearch,
-              ),
-            ),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Row(
+            Container(
+              color: palette.surface,
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  ChoiceChip(
-                    label: const Text('Semua'),
-                    selected: _activeFilter == null,
-                    onSelected: (_) => setState(() => _activeFilter = null),
+                  AppSearchBar(
+                    fieldKey: const ValueKey('customer_search_field'),
+                    controller: _searchController,
+                    hintText: 'Cari nama pelanggan, telepon, atau alamat...',
+                    onChanged: owner.setCustomerSearch,
+                    onClear: owner.customerSearch.isNotEmpty
+                        ? () {
+                            _searchController.clear();
+                            owner.setCustomerSearch('');
+                          }
+                        : null,
                   ),
-                  const SizedBox(width: 8),
-                  ChoiceChip(
-                    label: const Text('Aktif'),
-                    selected: _activeFilter == true,
-                    onSelected: (_) => setState(() => _activeFilter = true),
-                  ),
-                  const SizedBox(width: 8),
-                  ChoiceChip(
-                    label: const Text('Nonaktif'),
-                    selected: _activeFilter == false,
-                    onSelected: (_) => setState(() => _activeFilter = false),
+                  const SizedBox(height: 10),
+                  PillFilterRow<bool?>(
+                    items: const [
+                      PillFilterItem(value: null, label: 'Semua'),
+                      PillFilterItem(value: true, label: 'Aktif'),
+                      PillFilterItem(value: false, label: 'Nonaktif'),
+                    ],
+                    selectedValue: _activeFilter,
+                    onSelected: (val) => setState(() => _activeFilter = val),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 8),
             if (owner.errorMessage != null)
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
                 child: ApiErrorBanner(
                   message: owner.errorMessage!,
                   onRetry: owner.loadCustomers,
@@ -268,104 +262,123 @@ class _CustomerManagementScreenState extends State<CustomerManagementScreen> {
                       },
                     )
                   : ListView.builder(
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
                       itemCount: items.length,
                       itemBuilder: (context, index) {
                         final customer = items[index];
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: Card(
-                            margin: EdgeInsets.zero,
-                            child: Padding(
-                              padding: const EdgeInsets.all(14),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
+                        return AppSurfaceCard(
+                          margin: const EdgeInsets.only(bottom: 12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
                                 children: [
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: Text(
+                                  Container(
+                                    width: 42,
+                                    height: 42,
+                                    decoration: BoxDecoration(
+                                      color: palette.primarySoft,
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: Center(
+                                      child: Text(
+                                        buildAvatarInitials(customer.name),
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w800,
+                                          color: palette.primary,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
                                           customer.name,
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: TextStyle(
-                                            fontSize: 14.5,
-                                            fontWeight: FontWeight.w700,
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w600,
                                             color: palette.textPrimary,
                                           ),
                                         ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      ErpStatusBadge(
-                                        label: customer.isActive
-                                            ? 'Aktif'
-                                            : 'Nonaktif',
-                                        color: customer.isActive
-                                            ? palette.success
-                                            : palette.textMuted,
-                                        backgroundColor: customer.isActive
-                                            ? palette.successSoft
-                                            : palette.surfaceMuted,
-                                      ),
-                                    ],
-                                  ),
-                                  if ((customer.phone ?? '').isNotEmpty) ...[
-                                    const SizedBox(height: 6),
-                                    Text(
-                                      'Telp: ${customer.phone}',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 12.5,
-                                        color: palette.textSecondary,
-                                      ),
-                                    ),
-                                  ],
-                                  if ((customer.address ?? '').isNotEmpty) ...[
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      customer.address!,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: palette.textMuted,
-                                      ),
-                                    ),
-                                  ],
-                                  const SizedBox(height: 10),
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: OutlinedButton.icon(
-                                          onPressed: () => _openCustomerDialog(
-                                            existing: customer,
-                                          ),
-                                          icon: const Icon(
-                                            Icons.edit_outlined,
-                                            size: 16,
-                                          ),
-                                          label: const Text(
-                                            'Edit Data',
+                                        if ((customer.phone ?? '').isNotEmpty)
+                                          Text(
+                                            'Telp: ${customer.phone}',
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              color: palette.textSecondary,
+                                            ),
                                           ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 10),
-                                      Switch.adaptive(
-                                        key: ValueKey(
-                                          'customer_active_${customer.id}',
-                                        ),
-                                        value: customer.isActive,
-                                        onChanged: (_) => owner
-                                            .toggleCustomerActive(customer),
-                                      ),
-                                    ],
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Flexible(
+                                    child: StatusPillBadge(
+                                      label: customer.isActive
+                                          ? 'Aktif'
+                                          : 'Nonaktif',
+                                      color: customer.isActive
+                                          ? palette.success
+                                          : palette.textMuted,
+                                      backgroundColor: customer.isActive
+                                          ? palette.successBg
+                                          : palette.pillInactiveFill,
+                                    ),
                                   ),
                                 ],
                               ),
-                            ),
+                              if ((customer.address ?? '').isNotEmpty) ...[
+                                const SizedBox(height: 8),
+                                Text(
+                                  customer.address!,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: palette.textSecondary,
+                                  ),
+                                ),
+                              ],
+                              const SizedBox(height: 12),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: OutlinedButton.icon(
+                                      onPressed: () => _openCustomerDialog(
+                                        existing: customer,
+                                      ),
+                                      icon: const Icon(
+                                        Icons.edit_outlined,
+                                        size: 16,
+                                      ),
+                                      label: const Text(
+                                        'Edit Data',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Switch.adaptive(
+                                    key: ValueKey(
+                                      'customer_active_${customer.id}',
+                                    ),
+                                    value: customer.isActive,
+                                    onChanged: (_) =>
+                                        owner.toggleCustomerActive(customer),
+                                  ),
+                                ],
+                              ),
+                            ],
                           ),
                         );
                       },

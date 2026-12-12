@@ -2,6 +2,7 @@ import 'package:stelliform_mobile/core/network/api_client.dart';
 import 'package:stelliform_mobile/core/network/api_endpoints.dart';
 import 'package:stelliform_mobile/features/cashier/data/cashier_models.dart';
 import 'package:stelliform_mobile/features/cashier/data/models/transaction_model.dart';
+import 'package:stelliform_mobile/features/cashier/utils/whatsapp_receipt_helper.dart';
 
 /// Repository managing building material catalog (`GET /stok`), customers
 /// (`GET/POST /kasir/pelanggan`), POS orders (`POST /kasir/pesanan`), and receipts.
@@ -344,6 +345,106 @@ class CashierRepository {
   }
 
   final Map<String, TransactionModel> _transactionDetailCache = {};
+  final List<CustomerOption> _customers = [
+    const CustomerOption(
+      id: 1,
+      name: 'CV. Karya Mandiri Kontraktor',
+      phone: '081233445566',
+      address: 'Jl. Raya Kalimalang No. 88, Bekasi Barat',
+    ),
+    const CustomerOption(
+      id: 2,
+      name: 'Bapak Hendro Susilo',
+      phone: '081977654321',
+      address: 'Perum Harapan Indah Cluster Melati No. 7',
+    ),
+  ];
+
+  /// Returns cached registered customers.
+  List<CustomerOption> getCustomers() => List.unmodifiable(_customers);
+
+  /// Fetches registered customers from `GET /api/v1/kasir/pelanggan`.
+  Future<List<CustomerOption>> fetchCustomers({String? search}) async {
+    final trimmed = search?.trim() ?? '';
+    if (!enableRemoteSync || _apiClient == null) {
+      if (trimmed.isEmpty) return getCustomers();
+      final q = trimmed.toLowerCase();
+      return _customers
+          .where(
+            (c) =>
+                c.name.toLowerCase().contains(q) ||
+                (c.phone?.toLowerCase().contains(q) ?? false),
+          )
+          .toList(growable: false);
+    }
+
+    final response = await _apiClient.get<Map<String, dynamic>>(
+      ApiEndpoints.customers,
+      queryParameters: {
+        'per_page': 50,
+        'aktif_saja': 1,
+        if (trimmed.isNotEmpty) 'search': trimmed,
+      },
+    );
+    final parsed = ApiClient.unwrapList(
+      response.data,
+    ).map(CustomerOption.fromJson).toList(growable: false);
+
+    if (trimmed.isEmpty) {
+      _customers
+        ..clear()
+        ..addAll(parsed);
+    }
+    return parsed;
+  }
+
+  /// Registers a new customer via `POST /api/v1/kasir/pelanggan`.
+  Future<CustomerOption> createCustomer({
+    required String name,
+    required String phone,
+    String? address,
+  }) async {
+    final cleanName = name.trim();
+    final normalizedPhone =
+        WhatsAppReceiptHelper.normalizeIndonesianPhone(phone) ?? phone.trim();
+    final cleanAddress = address?.trim();
+
+    if (!enableRemoteSync || _apiClient == null) {
+      final nextId =
+          (_customers.fold<int>(0, (maxId, c) => c.id > maxId ? c.id : maxId)) +
+          1;
+      final created = CustomerOption(
+        id: nextId,
+        name: cleanName,
+        phone: normalizedPhone,
+        address: (cleanAddress == null || cleanAddress.isEmpty)
+            ? null
+            : cleanAddress,
+      );
+      _customers.insert(0, created);
+      return created;
+    }
+
+    final response = await _apiClient.post<Map<String, dynamic>>(
+      ApiEndpoints.customers,
+      data: {
+        'nama_pelanggan': cleanName,
+        'telepon': normalizedPhone,
+        if (cleanAddress != null && cleanAddress.isNotEmpty)
+          'alamat': cleanAddress,
+        'is_active': true,
+      },
+    );
+    final createdMap = ApiClient.unwrapData(response.data);
+    if (createdMap is! Map<String, dynamic>) {
+      throw const ApiException('Gagal mendaftarkan pelanggan baru.');
+    }
+    final created = CustomerOption.fromJson(createdMap);
+    _customers
+      ..removeWhere((c) => c.id == created.id)
+      ..insert(0, created);
+    return created;
+  }
 
   /// Returns finalized POS receipts converted to [TransactionModel], newest-first.
   List<TransactionModel> getTransactionHistoryModels() {
@@ -652,9 +753,38 @@ class CashierRepository {
       );
 
       final responseData = ApiClient.unwrapData(response.data);
-      final savedReceipt = responseData is Map<String, dynamic>
+      final parsedSaved = responseData is Map<String, dynamic>
           ? TransactionReceipt.fromBackendJson(responseData)
           : receipt;
+      final savedReceipt =
+          (parsedSaved.customerPhone == null && receipt.customerPhone != null)
+          ? TransactionReceipt(
+              transactionId: parsedSaved.transactionId,
+              invoiceNumber: parsedSaved.invoiceNumber,
+              createdAt: parsedSaved.createdAt,
+              cashierName: parsedSaved.cashierName,
+              items: parsedSaved.items,
+              subtotal: parsedSaved.subtotal,
+              deliveryFee: parsedSaved.deliveryFee,
+              grandTotal: parsedSaved.grandTotal,
+              paymentMethod: parsedSaved.paymentMethod,
+              paymentStatus: parsedSaved.paymentStatus,
+              orderStatus: parsedSaved.orderStatus,
+              amountPaid: parsedSaved.amountPaid,
+              changeAmount: parsedSaved.changeAmount,
+              fulfillmentType: parsedSaved.fulfillmentType,
+              customerId: parsedSaved.customerId ?? customerId,
+              customerName: parsedSaved.customerName,
+              customerPhone: receipt.customerPhone,
+              deliveryAddress:
+                  parsedSaved.deliveryAddress ?? receipt.deliveryAddress,
+              bankName: parsedSaved.bankName,
+              tempoDueDate: parsedSaved.tempoDueDate,
+              deliveryOrderId: parsedSaved.deliveryOrderId,
+              pengiriman: parsedSaved.pengiriman,
+              notes: parsedSaved.notes,
+            )
+          : parsedSaved;
 
       if (!needsDelivery) {
         _deductLocalCatalog(receipt.items);

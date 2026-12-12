@@ -17,6 +17,28 @@ enum ExpenseCategory {
     ExpenseCategory.maintenance => 'Perbaikan Gudang',
   };
 
+  /// Backend `kategori` code persisted in `pengeluaran_operasional`.
+  String get backendCode => switch (this) {
+    ExpenseCategory.operational => 'OPERASIONAL_TOKO',
+    ExpenseCategory.fuelAndFleet => 'BBM_ARMADA',
+    ExpenseCategory.supplierPurchase => 'KULAKAN_SUPPLIER',
+    ExpenseCategory.utilities => 'UTILITAS',
+    ExpenseCategory.maintenance => 'PERBAIKAN_GUDANG',
+  };
+
+  /// Parses backend `kategori` string into [ExpenseCategory].
+  static ExpenseCategory fromBackend(String? raw) {
+    final normalized = (raw ?? '').trim().toUpperCase();
+    return switch (normalized) {
+      'BBM_ARMADA' || 'BBM & PERAWATAN ARMADA' => ExpenseCategory.fuelAndFleet,
+      'KULAKAN_SUPPLIER' ||
+      'KULAKAN / SUPPLIER' => ExpenseCategory.supplierPurchase,
+      'UTILITAS' || 'LISTRIK, AIR & INTERNET' => ExpenseCategory.utilities,
+      'PERBAIKAN_GUDANG' || 'PERBAIKAN GUDANG' => ExpenseCategory.maintenance,
+      _ => ExpenseCategory.operational,
+    };
+  }
+
   /// Icon paired with this expense category.
   IconData get icon => switch (this) {
     ExpenseCategory.operational => Icons.storefront_rounded,
@@ -60,6 +82,24 @@ class ExpenseEntry {
 
   /// Optional supporting notes or receipt number.
   final String notes;
+
+  /// Hydrates an operational expense entry from `/api/v1/finance/pengeluaran` JSON.
+  factory ExpenseEntry.fromJson(Map<String, dynamic> json) {
+    final pencatat = json['pencatat'] as Map<String, dynamic>?;
+    return ExpenseEntry(
+      id: (json['id'] ?? '').toString(),
+      title: (json['deskripsi'] ?? json['title'] ?? '').toString(),
+      category: ExpenseCategory.fromBackend(json['kategori'] as String?),
+      amount: _parseFinanceDouble(json['nominal'] ?? json['amount']),
+      date:
+          DateTime.tryParse(json['tanggal'] as String? ?? '') ??
+          DateTime.tryParse(json['created_at'] as String? ?? '') ??
+          DateTime.now(),
+      recordedBy: (pencatat?['name'] ?? json['recorded_by'] ?? 'Finance')
+          .toString(),
+      notes: (json['keterangan'] ?? json['notes'] ?? '').toString(),
+    );
+  }
 
   /// Hydrates a supplier purchase entry from `/api/v1/finance/pengadaan` JSON.
   factory ExpenseEntry.fromProcurementJson(Map<String, dynamic> json) {

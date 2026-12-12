@@ -3,15 +3,13 @@ import 'package:flutter/services.dart';
 import 'package:stelliform_mobile/app/config/app_colors.dart';
 import 'package:stelliform_mobile/app/utils/currency_formatter.dart';
 import 'package:stelliform_mobile/app/utils/date_formatter.dart';
-import 'package:stelliform_mobile/core/network/feature_flags.dart';
-import 'package:stelliform_mobile/core/widgets/loading_indicator.dart';
+import 'package:stelliform_mobile/core/widgets/custom_button.dart';
+import 'package:stelliform_mobile/core/widgets/status_pill_badge.dart';
 import 'package:stelliform_mobile/features/cashier/data/models/transaction_model.dart';
+import 'package:stelliform_mobile/features/cashier/utils/whatsapp_receipt_helper.dart';
 import 'package:stelliform_mobile/features/scm/data/pengiriman_model.dart';
 
 /// Opens an interactive, scrollable receipt detail modal bottom sheet for [transaction].
-///
-/// If itemized line items are missing and [onLoadDetail] is supplied, the sheet
-/// automatically hydrates full line details (`detail_transaksi`) on mount.
 Future<void> showReceiptDetailSheet(
   BuildContext context, {
   required TransactionModel transaction,
@@ -31,20 +29,16 @@ Future<void> showReceiptDetailSheet(
   );
 }
 
-/// Interactive POS receipt detail modal bottom sheet mapping `transaksi` &
-/// `detail_transaksi` records with Light & Dark theme support.
+/// Interactive digital POS receipt detail modal bottom sheet with WhatsApp (`wa.me`)
+/// and clipboard copy actions (no Bluetooth/thermal controls).
 class ReceiptDetailSheet extends StatefulWidget {
-  /// Creates a [ReceiptDetailSheet].
   const ReceiptDetailSheet({
     required this.transaction,
     this.onLoadDetail,
     super.key,
   });
 
-  /// Initial transaction model (header + optional line items).
   final TransactionModel transaction;
-
-  /// Optional async loader to fetch full line items when omitted from list payload.
   final Future<TransactionModel?> Function(String transactionId)? onLoadDetail;
 
   @override
@@ -89,9 +83,7 @@ class _ReceiptDetailSheetState extends State<ReceiptDetailSheet> {
       await Clipboard.setData(
         ClipboardData(text: _transaction.toShareableText()),
       );
-    } catch (_) {
-      // Safe fallback when platform clipboard channel is unavailable in headless/test hosts.
-    }
+    } catch (_) {}
     if (!mounted) return;
     final messenger = ScaffoldMessenger.maybeOf(context);
     messenger?.hideCurrentSnackBar();
@@ -116,7 +108,7 @@ class _ReceiptDetailSheetState extends State<ReceiptDetailSheet> {
         child: Container(
           decoration: BoxDecoration(
             color: palette.surface,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
             border: Border(top: BorderSide(color: palette.border)),
           ),
           child: SingleChildScrollView(
@@ -150,7 +142,7 @@ class _ReceiptDetailSheetState extends State<ReceiptDetailSheet> {
                       child: Text(
                         'Daftar Item (${_transaction.totalItemCount})',
                         style: TextStyle(
-                          fontSize: 13.5,
+                          fontSize: 14,
                           fontWeight: FontWeight.w700,
                           color: palette.textPrimary,
                         ),
@@ -182,7 +174,7 @@ class _ReceiptDetailSheetState extends State<ReceiptDetailSheet> {
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
                       color: palette.surfaceMuted,
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(14),
                       border: Border.all(color: palette.border),
                     ),
                     child: Text(
@@ -213,7 +205,7 @@ class _ReceiptDetailSheetState extends State<ReceiptDetailSheet> {
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
                       color: palette.surfaceMuted,
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(14),
                       border: Border.all(color: palette.border),
                     ),
                     child: Row(
@@ -239,10 +231,16 @@ class _ReceiptDetailSheetState extends State<ReceiptDetailSheet> {
                   ),
                 ],
                 const SizedBox(height: 18),
-                const LockedFeatureButton(
-                  key: ValueKey('sheet_locked_thermal_print'),
-                  label: 'Cetak Struk Thermal Bluetooth',
-                  useDialog: true,
+                CustomButton(
+                  key: const ValueKey('sheet_send_whatsapp_receipt'),
+                  label: 'Kirim ke WhatsApp',
+                  icon: Icons.chat_rounded,
+                  variant: CustomButtonVariant.executive,
+                  onPressed: () => WhatsAppReceiptHelper.sendReceiptToWhatsApp(
+                    context,
+                    receiptText: _transaction.toShareableText(),
+                    customerPhone: _transaction.teleponPelanggan,
+                  ),
                 ),
                 const SizedBox(height: 10),
                 OutlinedButton.icon(
@@ -251,13 +249,13 @@ class _ReceiptDetailSheetState extends State<ReceiptDetailSheet> {
                   icon: Icon(
                     _copiedDigitalReceipt
                         ? Icons.check_circle_outline_rounded
-                        : Icons.share_outlined,
+                        : Icons.copy_rounded,
                     size: 18,
                   ),
                   label: Text(
                     _copiedDigitalReceipt
-                        ? 'Struk Digital Disalin (Siap Dibagikan)'
-                        : 'Bagikan Struk Digital (PDF / WhatsApp)',
+                        ? 'Struk Disalin ke Clipboard'
+                        : 'Salin Struk',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -286,10 +284,10 @@ class _DeliverySummarySection extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = AppColors.of(context);
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: palette.surfaceMuted,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(color: palette.border),
       ),
       child: Column(
@@ -327,59 +325,49 @@ class _StoreHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = AppColors.of(context);
-    return Column(
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: palette.primarySoft,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                  color: palette.primary.withValues(alpha: 0.25),
+        Container(
+          width: 42,
+          height: 42,
+          decoration: BoxDecoration(
+            color: palette.primarySoft,
+            borderRadius: BorderRadius.circular(13),
+          ),
+          child: Icon(
+            Icons.receipt_long_rounded,
+            color: palette.primary,
+            size: 21,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Stelliform by Dobrak Mandiri',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: palette.textPrimary,
                 ),
               ),
-              child: Icon(
-                Icons.receipt_long_rounded,
-                color: palette.primary,
-                size: 20,
+              const SizedBox(height: 2),
+              Text(
+                'Jl. Raya Industri Bangunan No. 88, Surabaya',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12, color: palette.textSecondary),
               ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Stelliform by Dobrak Mandiri',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color: palette.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    'Jl. Raya Industri Bangunan No. 88, Surabaya',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: palette.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            _PaymentMethodPill(method: transaction.jenisPembayaran),
-          ],
+            ],
+          ),
         ),
+        const SizedBox(width: 8),
+        Flexible(child: _PaymentMethodPill(method: transaction.jenisPembayaran)),
       ],
     );
   }
@@ -482,7 +470,7 @@ class _ReceiptItemTile extends StatelessWidget {
     final palette = AppColors.of(context);
     final isDelivery = item.isDelivery;
     final statusColor = isDelivery ? palette.warning : palette.success;
-    final statusBg = isDelivery ? palette.warningSoft : palette.successSoft;
+    final statusBg = isDelivery ? palette.warningBg : palette.successBg;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
@@ -490,7 +478,7 @@ class _ReceiptItemTile extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
           color: palette.surfaceMuted,
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(14),
           border: Border.all(color: palette.border),
         ),
         child: Column(
@@ -512,10 +500,12 @@ class _ReceiptItemTile extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 8),
-                ErpStatusBadge(
-                  label: item.statusBarangLabel,
-                  color: statusColor,
-                  backgroundColor: statusBg,
+                Flexible(
+                  child: StatusPillBadge(
+                    label: item.statusBarangLabel,
+                    color: statusColor,
+                    backgroundColor: statusBg,
+                  ),
                 ),
               ],
             ),
@@ -578,11 +568,10 @@ class _PaymentSummarySection extends StatelessWidget {
         ],
         const SizedBox(height: 10),
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           decoration: BoxDecoration(
             color: palette.primarySoft,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: palette.primary.withValues(alpha: 0.25)),
+            borderRadius: BorderRadius.circular(14),
           ),
           child: Row(
             children: [
@@ -590,7 +579,7 @@ class _PaymentSummarySection extends StatelessWidget {
                 child: Text(
                   'Total Pembayaran',
                   style: TextStyle(
-                    fontSize: 13.5,
+                    fontSize: 14,
                     fontWeight: FontWeight.w700,
                     color: palette.textPrimary,
                   ),
@@ -601,7 +590,7 @@ class _PaymentSummarySection extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 16,
+                  fontSize: 16.5,
                   fontWeight: FontWeight.w800,
                   color: palette.primary,
                   fontFeatures: const [FontFeature.tabularFigures()],
@@ -677,17 +666,13 @@ class _PaymentMethodPill extends StatelessWidget {
     final palette = AppColors.of(context);
     final upper = method.trim().toUpperCase();
     final (Color bg, Color fg) = switch (upper) {
-      'TUNAI' => (palette.successSoft, palette.success),
-      'QRIS' => (palette.infoSoft, palette.info),
+      'TUNAI' => (palette.successBg, palette.success),
+      'QRIS' => (palette.infoBg, palette.info),
       'TRANSFER' => (palette.primarySoft, palette.primary),
-      'TEMPO' => (palette.warningSoft, palette.warning),
-      _ => (palette.surfaceMuted, palette.textSecondary),
+      'TEMPO' => (palette.warningBg, palette.warning),
+      _ => (palette.pillInactiveFill, palette.textSecondary),
     };
 
-    return ErpStatusBadge(
-      label: upper,
-      color: fg,
-      backgroundColor: bg,
-    );
+    return StatusPillBadge(label: upper, color: fg, backgroundColor: bg);
   }
 }

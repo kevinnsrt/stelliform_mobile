@@ -1,16 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:stelliform_mobile/app/config/app_colors.dart';
 import 'package:stelliform_mobile/core/network/api_client.dart';
+import 'package:stelliform_mobile/core/widgets/app_surface_card.dart';
+import 'package:stelliform_mobile/core/widgets/status_pill_badge.dart';
 
 /// Centered loading indicator with an explicit status message for screen readers.
 class LoadingIndicator extends StatelessWidget {
-  /// Creates a [LoadingIndicator].
   const LoadingIndicator({super.key, this.message, this.compact = false});
 
-  /// Optional status caption displayed beneath the spinner.
   final String? message;
-
-  /// Whether to render a compact inline spinner without vertical padding.
   final bool compact;
 
   @override
@@ -58,9 +56,8 @@ class LoadingIndicator extends StatelessWidget {
   }
 }
 
-/// Structured tactical status badge using a 6px radius (non-pill) and 1px border.
+/// Backward-compatible alias delegating to [StatusPillBadge].
 class ErpStatusBadge extends StatelessWidget {
-  /// Creates an [ErpStatusBadge].
   const ErpStatusBadge({
     required this.label,
     required this.color,
@@ -69,60 +66,24 @@ class ErpStatusBadge extends StatelessWidget {
     this.icon,
   });
 
-  /// Status text displayed inside the badge.
   final String label;
-
-  /// Foreground text, icon, and border base color (must meet >= 4.5:1 on background).
   final Color color;
-
-  /// Optional soft translucent background fill.
   final Color? backgroundColor;
-
-  /// Optional leading status glyph so feedback never relies on hue alone.
   final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
-    final palette = AppColors.of(context);
-    final bg =
-        backgroundColor ?? color.withValues(alpha: palette.softAlpha);
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: color.withValues(alpha: 0.34)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (icon != null) ...[
-            Icon(icon, size: 13, color: color),
-            const SizedBox(width: 4),
-          ],
-          Flexible(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-                color: color,
-                letterSpacing: 0.1,
-              ),
-            ),
-          ),
-        ],
-      ),
+    return StatusPillBadge(
+      label: label,
+      color: color,
+      backgroundColor: backgroundColor,
+      icon: icon,
     );
   }
 }
 
 /// Informative operational empty state naming the cause and offering a next action.
 class ErpEmptyState extends StatelessWidget {
-  /// Creates an [ErpEmptyState].
   const ErpEmptyState({
     required this.icon,
     required this.title,
@@ -133,22 +94,11 @@ class ErpEmptyState extends StatelessWidget {
     this.onAction,
   });
 
-  /// Contextual icon relevant to the empty module.
   final IconData icon;
-
-  /// Primary sentence explaining why the view is empty.
   final String title;
-
-  /// Optional supporting guidance on what populates this view.
   final String? subtitle;
-
-  /// Optional primary/secondary recovery button label.
   final String? actionLabel;
-
-  /// Optional icon for the recovery button.
   final IconData? actionIcon;
-
-  /// Callback executed when the recovery button is pressed.
   final VoidCallback? onAction;
 
   @override
@@ -160,33 +110,26 @@ class ErpEmptyState extends StatelessWidget {
         padding: const EdgeInsets.all(20),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 420),
-          child: Container(
-            width: double.infinity,
+          child: AppSurfaceCard(
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-            decoration: BoxDecoration(
-              color: palette.surface,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: palette.border),
-            ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Container(
-                  width: 44,
-                  height: 44,
+                  width: 48,
+                  height: 48,
                   decoration: BoxDecoration(
-                    color: palette.surfaceMuted,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: palette.border),
+                    color: palette.primarySoft,
+                    borderRadius: BorderRadius.circular(14),
                   ),
-                  child: Icon(icon, size: 22, color: palette.textSecondary),
+                  child: Icon(icon, size: 23, color: palette.primary),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 14),
                 Text(
                   title,
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    fontSize: 14,
+                    fontSize: 14.5,
                     fontWeight: FontWeight.w700,
                     color: palette.textPrimary,
                   ),
@@ -199,7 +142,7 @@ class ErpEmptyState extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 12.5,
                       color: palette.textSecondary,
-                      height: 1.4,
+                      height: 1.45,
                     ),
                   ),
                 ],
@@ -207,10 +150,7 @@ class ErpEmptyState extends StatelessWidget {
                   const SizedBox(height: 16),
                   OutlinedButton.icon(
                     onPressed: onAction,
-                    icon: Icon(
-                      actionIcon ?? Icons.refresh_rounded,
-                      size: 17,
-                    ),
+                    icon: Icon(actionIcon ?? Icons.refresh_rounded, size: 17),
                     label: Text(actionLabel!),
                   ),
                 ],
@@ -225,7 +165,6 @@ class ErpEmptyState extends StatelessWidget {
 
 /// Inline dismissible or retryable API error banner for ERP screens.
 class ApiErrorBanner extends StatelessWidget {
-  /// Creates an [ApiErrorBanner].
   const ApiErrorBanner({
     required this.message,
     super.key,
@@ -233,13 +172,8 @@ class ApiErrorBanner extends StatelessWidget {
     this.onDismiss,
   });
 
-  /// Error description shown to the employee.
   final String message;
-
-  /// Optional retry action callback.
   final VoidCallback? onRetry;
-
-  /// Optional dismiss callback.
   final VoidCallback? onDismiss;
 
   @override
@@ -247,11 +181,11 @@ class ApiErrorBanner extends StatelessWidget {
     final palette = AppColors.of(context);
 
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: palette.dangerSoft,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: palette.danger.withValues(alpha: 0.4)),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: palette.danger.withValues(alpha: 0.3)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
@@ -292,7 +226,6 @@ class ApiErrorBanner extends StatelessWidget {
 
 /// Shared UI feedback helpers for displaying HTTP & timeout errors consistently.
 abstract final class ApiErrorFeedback {
-  /// Shows a floating SnackBar for [error] (or fallback [fallbackMessage]).
   static void showSnackBar(
     BuildContext context,
     Object? error, {
@@ -327,7 +260,6 @@ abstract final class ApiErrorFeedback {
     );
   }
 
-  /// Presents an error dialog for critical failures (timeouts, 401, 400, 500).
   static Future<void> showErrorDialog(
     BuildContext context, {
     required Object error,

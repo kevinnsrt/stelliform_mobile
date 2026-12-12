@@ -12,6 +12,8 @@ class ScmController extends ChangeNotifier {
   final ScmRepository _repository;
 
   String? _selectedDeliveryId;
+  int? _totalAllDeliveries;
+  List<String> _remoteCategories = [];
   bool _isLoading = false;
   bool _isSubmitting = false;
   String? _errorMessage;
@@ -20,8 +22,20 @@ class ScmController extends ChangeNotifier {
   /// All warehouse inventory SKUs.
   List<ProductItem> get inventoryProducts => _repository.getInventoryProducts();
 
+  /// Dynamic inventory categories prefixed with `'Semua'`.
+  List<String> get inventoryCategories {
+    final distinct = {
+      ..._remoteCategories,
+      ...inventoryProducts.map((p) => p.category),
+    }.where((c) => c.trim().isNotEmpty).toList()..sort();
+    return ['Semua', ...distinct];
+  }
+
   /// All delivery orders tracked across the store fleet.
   List<DeliveryOrder> get deliveries => _repository.getDeliveries();
+
+  /// Total delivery count across all statuses, preserved across status filter switches.
+  int get totalAllDeliveries => _totalAllDeliveries ?? deliveries.length;
 
   /// Historical stock opname adjustments.
   List<StockOpnameRecord> get opnameHistory => _repository.getOpnameHistory();
@@ -88,6 +102,11 @@ class ScmController extends ChangeNotifier {
     try {
       if (includeInventory) {
         await _repository.fetchInventoryProducts();
+        try {
+          _remoteCategories = await _repository.fetchInventoryCategories();
+        } catch (_) {
+          // Fallback to categories derived from loaded inventory products.
+        }
       }
       if (includeOpname) {
         await _repository.fetchOpnameHistory();
@@ -99,6 +118,12 @@ class ScmController extends ChangeNotifier {
           driverId: driverId,
           search: deliverySearch,
         );
+        final isUnfiltered =
+            (deliveryStatus == null || deliveryStatus.isEmpty) &&
+            (deliverySearch == null || deliverySearch.trim().isEmpty);
+        if (isUnfiltered) {
+          _totalAllDeliveries = deliveries.length;
+        }
       }
     } on ApiException catch (error) {
       _lastException = error;
@@ -123,6 +148,9 @@ class ScmController extends ChangeNotifier {
   String createDeliveryFromCheckout(TransactionReceipt receipt) {
     final created = _repository.createDeliveryFromReceipt(receipt);
     _selectedDeliveryId = created.id;
+    if (_totalAllDeliveries != null) {
+      _totalAllDeliveries = _totalAllDeliveries! + 1;
+    }
     notifyListeners();
     return created.suratJalanNumber;
   }

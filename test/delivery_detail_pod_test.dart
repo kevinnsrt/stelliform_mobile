@@ -112,10 +112,8 @@ void main() {
       repository: AuthRepository(enableRemoteSync: false),
     );
     await tester.runAsync(
-      () => auth.login(
-        email: 'gudang@dobrakmandiri.id',
-        password: 'password123',
-      ),
+      () =>
+          auth.login(email: 'gudang@dobrakmandiri.id', password: 'password123'),
     );
 
     await tester.pumpWidget(
@@ -164,7 +162,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Verifikasi Pengantaran / Insentif'), findsNothing);
-    await tester.scrollUntilVisible(find.text('Verified'), -200);
-    expect(find.text('Verified'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Terverifikasi'), -200);
+    expect(find.text('Terverifikasi'), findsOneWidget);
   });
 }

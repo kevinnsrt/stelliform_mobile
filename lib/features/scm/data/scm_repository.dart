@@ -132,6 +132,10 @@ class ScmRepository {
   Future<List<ProductItem>> fetchInventoryProducts() =>
       _cashierRepository.fetchProducts();
 
+  /// Fetches live material categories from `/api/v1/kategori`.
+  Future<List<String>> fetchInventoryCategories() =>
+      _cashierRepository.fetchCategories();
+
   /// Fetches live pending/in-transit delivery orders from `GET /kasir/tugas-antar`.
   Future<List<DeliveryOrder>> fetchDeliveryTasks({
     bool driverQueue = false,
@@ -542,15 +546,14 @@ class ScmRepository {
   }
 
   /// Cancels a counted stock opname session (`POST /gudang/opname/{id}/batalkan`).
-  Future<void> cancelStockOpname(
-    int opnameId, {
-    required String reason,
-  }) async {
+  Future<void> cancelStockOpname(int opnameId, {required String reason}) async {
     if (!enableRemoteSync || _apiClient == null) return;
     final trimmed = reason.trim();
     await _apiClient.post<Map<String, dynamic>>(
       ApiEndpoints.opnameCancel(opnameId),
-      data: {'alasan': trimmed.isEmpty ? 'Dibatalkan oleh Finance/Owner' : trimmed},
+      data: {
+        'alasan': trimmed.isEmpty ? 'Dibatalkan oleh Finance/Owner' : trimmed,
+      },
     );
   }
 }

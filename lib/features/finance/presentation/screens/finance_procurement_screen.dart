@@ -5,19 +5,16 @@ import 'package:stelliform_mobile/app/config/routes.dart';
 import 'package:stelliform_mobile/core/network/api_endpoints.dart';
 import 'package:stelliform_mobile/core/widgets/custom_button.dart';
 import 'package:stelliform_mobile/core/widgets/custom_textfield.dart';
+import 'package:stelliform_mobile/core/widgets/erp_bottom_nav_bar.dart';
 import 'package:stelliform_mobile/core/widgets/loading_indicator.dart';
+import 'package:stelliform_mobile/core/widgets/pill_filter_row.dart';
 import 'package:stelliform_mobile/features/auth/controllers/auth_controller.dart';
 import 'package:stelliform_mobile/features/scm/controllers/procurement_controller.dart';
 import 'package:stelliform_mobile/features/scm/data/models/procurement_model.dart';
 import 'package:stelliform_mobile/features/scm/presentation/widgets/procurement_order_card.dart';
 
 /// Stage 2 Finance Procurement Verification Queue (`Role: Finance`).
-///
-/// Lists orders in `Diajukan` status for verification:
-/// - **Setujui (Forward to Owner)** -> transitions to `Verifikasi Finance`
-/// - **Tolak (dengan Catatan Alasan)** -> transitions to `Ditolak`
 class FinanceProcurementScreen extends StatefulWidget {
-  /// Creates a [FinanceProcurementScreen].
   const FinanceProcurementScreen({super.key});
 
   @override
@@ -43,7 +40,6 @@ class _FinanceProcurementScreenState extends State<FinanceProcurementScreen> {
   Future<void> _handleApprove(ProcurementOrderModel order) async {
     Map<String, double>? updatedPrices;
 
-    // If any item in `pengadaan_item` lacks a procurement price, prompt Finance to fill it cleanly.
     if (order.items.any((item) => item.perkiraanHarga <= 0)) {
       updatedPrices = await _showUnitPriceVerificationDialog(order);
       if (updatedPrices == null || !mounted) return;
@@ -226,42 +222,36 @@ class _FinanceProcurementScreenState extends State<FinanceProcurementScreen> {
       drawer: const ErpNavigationDrawer(
         currentPath: AppRoutes.financeProcurement,
       ),
+      bottomNavigationBar: const ErpBottomNavBar(
+        currentPath: AppRoutes.financeProcurement,
+      ),
       body: SafeArea(
         child: Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: ChoiceChip(
-                      label: Text(
+            Container(
+              color: palette.surface,
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: PillFilterRow<bool>(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                items: [
+                  PillFilterItem(
+                    value: true,
+                    label:
                         'Antrean Diajukan (${procurement.financePendingQueue.length})',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      selected: _showQueueOnly,
-                      onSelected: (_) => setState(() => _showQueueOnly = true),
-                    ),
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: ChoiceChip(
-                      label: Text(
-                        'Semua Riwayat (${procurement.allOrders.length})',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      selected: !_showQueueOnly,
-                      onSelected: (_) => setState(() => _showQueueOnly = false),
-                    ),
+                  PillFilterItem(
+                    value: false,
+                    label: 'Semua Riwayat (${procurement.allOrders.length})',
                   ),
                 ],
+                selectedValue: _showQueueOnly,
+                onSelected: (val) => setState(() => _showQueueOnly = val),
               ),
             ),
             if (procurement.errorMessage != null)
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
                 child: ApiErrorBanner(
                   message: procurement.errorMessage!,
                   onRetry: () => procurement.loadAll(
@@ -303,12 +293,12 @@ class _FinanceProcurementScreenState extends State<FinanceProcurementScreen> {
                       },
                     )
                   : ListView.builder(
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
                       itemCount: orders.length,
                       itemBuilder: (context, index) {
                         final order = orders[index];
                         return Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
+                          padding: const EdgeInsets.only(bottom: 12),
                           child: ProcurementOrderCard(
                             order: order,
                             footerActions:

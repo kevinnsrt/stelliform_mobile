@@ -4,17 +4,14 @@ import 'package:stelliform_mobile/app/config/app_colors.dart';
 /// Feature flags gating frontend capabilities that do not yet have dedicated
 /// endpoints in the `andcrst/backend-ERP` Laravel REST API.
 abstract final class BackendFeatureFlags {
-  /// Optional Bluetooth ESC/POS thermal receipt printer integration.
-  static const bool bluetoothThermalPrintSupported = false;
-
   /// Optional manual multi-warehouse stock synchronization endpoint.
   static const bool optionalStockSyncSupported = false;
 
   /// Staff payroll disbursement backend endpoints.
   static const bool payrollModuleSupported = true;
 
-  /// Operational expense recording endpoint (`Finance` module is read-only on backend).
-  static const bool operationalExpensePostSupported = false;
+  /// Operational expense recording endpoint (`/api/v1/finance/pengeluaran`).
+  static const bool operationalExpensePostSupported = true;
 
   /// Standard Indonesian notice shown when clicking any locked feature.
   static const String unsupportedMessage =

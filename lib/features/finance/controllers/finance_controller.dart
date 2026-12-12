@@ -123,6 +123,10 @@ class FinanceController extends ChangeNotifier {
         recordedBy: recordedBy,
         notes: notes,
       );
+      if (_repository.enableRemoteSync) {
+        await _repository.fetchRemotePnlSummary(periodLabel: _selectedPeriod);
+        await _repository.fetchExpenses();
+      }
       return true;
     } on ApiException catch (error) {
       _lastException = error;
@@ -130,6 +134,33 @@ class FinanceController extends ChangeNotifier {
       return false;
     } catch (_) {
       _errorMessage = 'Gagal menyimpan pengeluaran operasional.';
+      return false;
+    } finally {
+      _isSubmitting = false;
+      notifyListeners();
+    }
+  }
+
+  /// Deletes an operational expense and refreshes P&L metrics.
+  Future<bool> deleteExpense(String id) async {
+    _isSubmitting = true;
+    _errorMessage = null;
+    _lastException = null;
+    notifyListeners();
+
+    try {
+      await _repository.deleteExpense(id);
+      if (_repository.enableRemoteSync) {
+        await _repository.fetchRemotePnlSummary(periodLabel: _selectedPeriod);
+        await _repository.fetchExpenses();
+      }
+      return true;
+    } on ApiException catch (error) {
+      _lastException = error;
+      _errorMessage = error.detailedMessage;
+      return false;
+    } catch (_) {
+      _errorMessage = 'Gagal menghapus pengeluaran operasional.';
       return false;
     } finally {
       _isSubmitting = false;

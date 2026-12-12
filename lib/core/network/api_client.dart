@@ -292,13 +292,18 @@ class ApiClient {
       ApiEndpoints.login,
     );
 
+    if (isLoginAttempt && (statusCode == 401 || statusCode == 422)) {
+      return ApiException(
+        'Terdapat kesalahan pada data yang Anda masukkan.',
+        statusCode: statusCode,
+        errorCode: errorCode,
+      );
+    }
+
     final fallbackMessage = switch (statusCode) {
       400 =>
         'Permintaan tidak valid (400 Bad Request). Periksa parameter Anda.',
-      401 =>
-        isLoginAttempt
-            ? 'Email atau kata sandi tidak sesuai.'
-            : 'Sesi login berakhir atau token tidak sah (401 Unauthorized).',
+      401 => 'Sesi login berakhir atau token tidak sah (401 Unauthorized).',
       403 => 'Akun atau peran Anda tidak memiliki izin akses (403 Forbidden).',
       404 => 'Data atau endpoint tidak ditemukan (404 Not Found).',
       409 => 'Data sedang digunakan oleh transaksi lain (409 Conflict).',

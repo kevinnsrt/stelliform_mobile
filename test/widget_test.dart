@@ -76,6 +76,8 @@ Future<void> _signInViaForm(WidgetTester tester, String email) async {
   await tester.ensureVisible(find.text('Masuk ke ERP'));
   await tester.tap(find.text('Masuk ke ERP'));
   await tester.pumpAndSettle();
+  await tester.pump(const Duration(seconds: 3));
+  await tester.pumpAndSettle();
 }
 
 void main() {
@@ -205,6 +207,13 @@ void main() {
 
         final product = controller.filteredProducts.first;
         controller.addToCart(product, product.baseUnit, quantity: 2);
+        controller.selectRegisteredCustomer(
+          const CustomerOption(
+            id: 1,
+            name: 'Pelanggan Uji',
+            phone: '081234567890',
+          ),
+        );
         controller.setPaymentMethod(PaymentMethod.qris);
 
         final receipt = await controller.submitCheckout(cashierName: 'Kasir');
@@ -587,10 +596,15 @@ void main() {
 
       expect(find.text('Keranjang Belanja (1)'), findsOneWidget);
       expect(find.text('Direct Pickup'), findsWidgets);
-      expect(find.text('Tempo / Credit'), findsOneWidget);
+      expect(find.text('QRIS'), findsOneWidget);
+      expect(find.text('Tempo / Credit'), findsNothing);
+      expect(
+        find.byKey(const ValueKey('fulfillment_delivery_switch')),
+        findsNothing,
+      );
 
       await tester.tap(
-        find.byKey(const ValueKey('fulfillment_delivery_switch')),
+        find.byKey(const ValueKey('fulfillment_delivery_button')),
       );
       await tester.pumpAndSettle();
 
@@ -722,30 +736,21 @@ void main() {
   testWidgets(
     'Locked backend features display Coming Soon notice when tapped',
     (WidgetTester tester) async {
-      tester.view.physicalSize = const Size(1280, 900);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-
-      await tester.pumpWidget(const DobrakMandiriApp(enableRemoteSync: false));
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: LockedFeatureButton(
+                key: ValueKey('locked_feature_test_btn'),
+                label: 'Fitur Uji',
+              ),
+            ),
+          ),
+        ),
+      );
       await tester.pumpAndSettle();
 
-      await _signInViaForm(tester, 'kasir@dobrakmandiri.id');
-
-      final lockedChip = find.byKey(const ValueKey('locked_pos_auto_print'));
-      final checkoutScrollable = find
-          .descendant(
-            of: find.byKey(const ValueKey('pos_checkout_list')),
-            matching: find.byType(Scrollable),
-          )
-          .first;
-      await tester.scrollUntilVisible(
-        lockedChip,
-        200,
-        scrollable: checkoutScrollable,
-      );
-      expect(lockedChip, findsOneWidget);
-
-      await tester.tap(lockedChip);
+      await tester.tap(find.byKey(const ValueKey('locked_feature_test_btn')));
       await tester.pumpAndSettle();
 
       expect(find.text(BackendFeatureFlags.unsupportedMessage), findsOneWidget);
@@ -939,7 +944,7 @@ void main() {
       expect(find.text('Total Pembayaran'), findsOneWidget);
       expect(
         find.byKey(const ValueKey('sheet_locked_thermal_print')),
-        findsOneWidget,
+        findsNothing,
       );
 
       final shareBtn = find.byKey(
@@ -949,17 +954,10 @@ void main() {
       await tester.tap(shareBtn);
       await tester.pumpAndSettle();
       expect(
-        find.text('Struk Digital Disalin (Siap Dibagikan)'),
+        find.byKey(const ValueKey('sheet_send_whatsapp_receipt')),
         findsOneWidget,
       );
-
-      final lockedThermalBtn = find.byKey(
-        const ValueKey('sheet_locked_thermal_print'),
-      );
-      await tester.ensureVisible(lockedThermalBtn);
-      await tester.tap(lockedThermalBtn);
-      await tester.pumpAndSettle();
-      expect(find.text(BackendFeatureFlags.unsupportedMessage), findsOneWidget);
+      expect(find.text('Struk Disalin ke Clipboard'), findsOneWidget);
     },
   );
 
@@ -2126,15 +2124,40 @@ void main() {
       }
 
       for (final palette in [AppPalette.light, AppPalette.dark]) {
-        expect(contrastRatio(palette.onPrimary, palette.primary), greaterThanOrEqualTo(4.5));
-        expect(contrastRatio(palette.onDanger, palette.danger), greaterThanOrEqualTo(4.5));
-        expect(contrastRatio(palette.onSuccess, palette.success), greaterThanOrEqualTo(4.5));
-        for (final bg in [palette.background, palette.surface, palette.surfaceMuted]) {
-          expect(contrastRatio(palette.textPrimary, bg), greaterThanOrEqualTo(4.5));
-          expect(contrastRatio(palette.textSecondary, bg), greaterThanOrEqualTo(4.5));
-          expect(contrastRatio(palette.textMuted, bg), greaterThanOrEqualTo(4.5));
+        expect(
+          contrastRatio(palette.onPrimary, palette.primary),
+          greaterThanOrEqualTo(4.5),
+        );
+        expect(
+          contrastRatio(palette.onDanger, palette.danger),
+          greaterThanOrEqualTo(4.5),
+        );
+        expect(
+          contrastRatio(palette.onSuccess, palette.success),
+          greaterThanOrEqualTo(4.5),
+        );
+        for (final bg in [
+          palette.background,
+          palette.surface,
+          palette.surfaceMuted,
+        ]) {
+          expect(
+            contrastRatio(palette.textPrimary, bg),
+            greaterThanOrEqualTo(4.5),
+          );
+          expect(
+            contrastRatio(palette.textSecondary, bg),
+            greaterThanOrEqualTo(4.5),
+          );
+          expect(
+            contrastRatio(palette.textMuted, bg),
+            greaterThanOrEqualTo(4.5),
+          );
         }
-        expect(contrastRatio(palette.controlBorder, palette.surface), greaterThanOrEqualTo(3.0));
+        expect(
+          contrastRatio(palette.controlBorder, palette.surface),
+          greaterThanOrEqualTo(3.0),
+        );
         expect(
           contrastRatio(
             palette.primary,

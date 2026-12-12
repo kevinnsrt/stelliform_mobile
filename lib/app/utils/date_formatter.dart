@@ -40,31 +40,35 @@ abstract final class DateFormatter {
     'Minggu',
   ];
 
-  /// Formats [date] as `26 Nov 2026`.
+  /// Formats [date] in local time as `26 Nov 2026`.
   static String formatShortDate(DateTime date) {
-    final day = date.day.toString().padLeft(2, '0');
-    final month = _shortMonths[date.month - 1];
-    return '$day $month ${date.year}';
+    final local = date.toLocal();
+    final day = local.day.toString().padLeft(2, '0');
+    final month = _shortMonths[local.month - 1];
+    return '$day $month ${local.year}';
   }
 
-  /// Formats [date] as `26 Nov 2026, 14:30`.
+  /// Formats [date] in local time as `26 Nov 2026, 14:30`.
   static String formatDateTime(DateTime date) {
-    final hour = date.hour.toString().padLeft(2, '0');
-    final minute = date.minute.toString().padLeft(2, '0');
-    return '${formatShortDate(date)}, $hour:$minute';
+    final local = date.toLocal();
+    final hour = local.hour.toString().padLeft(2, '0');
+    final minute = local.minute.toString().padLeft(2, '0');
+    return '${formatShortDate(local)}, $hour:$minute';
   }
 
-  /// Formats [date] as `Kamis, 26 November 2026`.
+  /// Formats [date] in local time as `Kamis, 26 November 2026`.
   static String formatFullDate(DateTime date) {
-    final weekday = _weekdays[date.weekday - 1];
-    final month = _fullMonths[date.month - 1];
-    return '$weekday, ${date.day} $month ${date.year}';
+    final local = date.toLocal();
+    final weekday = _weekdays[local.weekday - 1];
+    final month = _fullMonths[local.month - 1];
+    return '$weekday, ${local.day} $month ${local.year}';
   }
 
-  /// Formats only the time portion of [date] as `14:30`.
+  /// Formats only the local time portion of [date] as `14:30`.
   static String formatTime(DateTime date) {
-    final hour = date.hour.toString().padLeft(2, '0');
-    final minute = date.minute.toString().padLeft(2, '0');
+    final local = date.toLocal();
+    final hour = local.hour.toString().padLeft(2, '0');
+    final minute = local.minute.toString().padLeft(2, '0');
     return '$hour:$minute';
   }
 }

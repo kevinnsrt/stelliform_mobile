@@ -1,25 +1,25 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:stelliform_mobile/app/config/app_colors.dart';
 import 'package:stelliform_mobile/app/config/routes.dart';
 import 'package:stelliform_mobile/app/utils/currency_formatter.dart';
 import 'package:stelliform_mobile/app/utils/date_formatter.dart';
-import 'package:stelliform_mobile/core/network/feature_flags.dart';
+import 'package:stelliform_mobile/core/widgets/app_surface_card.dart';
 import 'package:stelliform_mobile/core/widgets/custom_button.dart';
+import 'package:stelliform_mobile/core/widgets/erp_bottom_nav_bar.dart';
 import 'package:stelliform_mobile/core/widgets/loading_indicator.dart';
+import 'package:stelliform_mobile/core/widgets/status_pill_badge.dart';
 import 'package:stelliform_mobile/features/cashier/controllers/cashier_controller.dart';
 import 'package:stelliform_mobile/features/cashier/data/cashier_models.dart';
+import 'package:stelliform_mobile/features/cashier/data/models/transaction_model.dart';
+import 'package:stelliform_mobile/features/cashier/utils/whatsapp_receipt_helper.dart';
 
-/// Minimalist digital POS transaction receipt screen.
+/// Executive digital POS transaction receipt screen with WhatsApp (`wa.me`) and Copy actions.
 class ReceiptScreen extends StatelessWidget {
-  /// Creates a [ReceiptScreen] for [receipt] or [invoiceNumber].
   const ReceiptScreen({super.key, this.receipt, this.invoiceNumber});
 
-  /// Directly passed receipt object from checkout.
   final TransactionReceipt? receipt;
-
-  /// Optional invoice number query parameter used for lookup.
   final String? invoiceNumber;
 
   @override
@@ -35,11 +35,14 @@ class ReceiptScreen extends StatelessWidget {
           IconButton(
             tooltip: 'Kembali ke Kasir',
             icon: const Icon(Icons.point_of_sale_rounded),
-            onPressed: () => context.go(AppRoutes.posCheckout),
+            onPressed: () => ErpNavPaths.go(context, AppRoutes.posCheckout),
           ),
         ],
       ),
       drawer: const ErpNavigationDrawer(currentPath: AppRoutes.receipt),
+      bottomNavigationBar: const ErpBottomNavBar(
+        currentPath: AppRoutes.receipt,
+      ),
       body: activeReceipt == null
           ? ErpEmptyState(
               icon: Icons.receipt_long_outlined,
@@ -48,7 +51,7 @@ class ReceiptScreen extends StatelessWidget {
                   'Selesaikan pembayaran di Kasir POS atau buka riwayat transaksi untuk melihat struk.',
               actionLabel: 'Buat Transaksi POS',
               actionIcon: Icons.point_of_sale_rounded,
-              onAction: () => context.go(AppRoutes.posCheckout),
+              onAction: () => ErpNavPaths.go(context, AppRoutes.posCheckout),
             )
           : Center(
               child: SingleChildScrollView(
@@ -60,40 +63,64 @@ class ReceiptScreen extends StatelessWidget {
                     children: [
                       _ReceiptCard(receipt: activeReceipt),
                       const SizedBox(height: 16),
+                      CustomButton(
+                        key: const ValueKey('receipt_send_whatsapp'),
+                        label: 'Kirim ke WhatsApp',
+                        icon: Icons.chat_rounded,
+                        variant: CustomButtonVariant.executive,
+                        onPressed: () {
+                          final shareText = TransactionModel.fromReceipt(
+                            activeReceipt,
+                          ).toShareableText();
+                          WhatsAppReceiptHelper.sendReceiptToWhatsApp(
+                            context,
+                            receiptText: shareText,
+                            customerPhone: activeReceipt.customerPhone,
+                          );
+                        },
+                      ),
+                      const SizedBox(height: 10),
                       Row(
                         children: [
                           Expanded(
-                            child:
-                                BackendFeatureFlags
-                                    .bluetoothThermalPrintSupported
-                                ? CustomButton(
-                                    label: 'Cetak / Bagikan',
-                                    variant: CustomButtonVariant.outline,
-                                    icon: Icons.print_rounded,
-                                    onPressed: () {
-                                      ScaffoldMessenger.of(
-                                        context,
-                                      ).showSnackBar(
-                                        SnackBar(
-                                          content: Text(
-                                            'Struk ${activeReceipt.invoiceNumber} dikirim ke antrean printer thermal.',
-                                          ),
-                                        ),
-                                      );
-                                    },
-                                  )
-                                : const LockedFeatureButton(
-                                    key: ValueKey('locked_thermal_print'),
-                                    label: 'Cetak Thermal',
-                                  ),
+                            child: CustomButton(
+                              key: const ValueKey('receipt_copy_text'),
+                              label: 'Salin Struk',
+                              variant: CustomButtonVariant.outline,
+                              icon: Icons.copy_rounded,
+                              onPressed: () async {
+                                final shareText = TransactionModel.fromReceipt(
+                                  activeReceipt,
+                                ).toShareableText();
+                                try {
+                                  await Clipboard.setData(
+                                    ClipboardData(text: shareText),
+                                  );
+                                } catch (_) {}
+                                if (!context.mounted) return;
+                                ScaffoldMessenger.maybeOf(context)
+                                  ?..hideCurrentSnackBar()
+                                  ..showSnackBar(
+                                    const SnackBar(
+                                      content: Text(
+                                        'Struk digital disalin ke clipboard.',
+                                      ),
+                                    ),
+                                  );
+                              },
+                            ),
                           ),
                           const SizedBox(width: 12),
                           Expanded(
                             child: CustomButton(
-                              label: 'Transaksi Baru',
-                              icon: Icons.add_shopping_cart_rounded,
-                              onPressed: () =>
-                                  context.go(AppRoutes.posCheckout),
+                              key: const ValueKey('receipt_done_button'),
+                              label: 'Selesai',
+                              variant: CustomButtonVariant.secondary,
+                              icon: Icons.check_rounded,
+                              onPressed: () => ErpNavPaths.go(
+                                context,
+                                AppRoutes.posCheckout,
+                              ),
                             ),
                           ),
                         ],
@@ -118,27 +145,23 @@ class _ReceiptCard extends StatelessWidget {
     final isDelivery =
         receipt.fulfillmentType == FulfillmentType.deliveryService;
 
-    return Container(
+    return AppSurfaceCard(
       padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: palette.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: palette.border),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
               Container(
-                padding: const EdgeInsets.all(10),
+                width: 44,
+                height: 44,
                 decoration: BoxDecoration(
-                  color: palette.successSoft,
-                  borderRadius: BorderRadius.circular(10),
+                  color: palette.successBg,
+                  borderRadius: BorderRadius.circular(14),
                 ),
                 child: Icon(
                   Icons.check_circle_rounded,
-                  color: palette.success,
+                  color: palette.successIcon,
                   size: 24,
                 ),
               ),
@@ -166,12 +189,14 @@ class _ReceiptCard extends StatelessWidget {
                   ],
                 ),
               ),
-              ErpStatusBadge(
-                label: receipt.fulfillmentType.label,
-                color: isDelivery ? palette.info : palette.success,
-                backgroundColor: isDelivery
-                    ? palette.infoSoft
-                    : palette.successSoft,
+              Flexible(
+                child: StatusPillBadge(
+                  label: receipt.fulfillmentType.label,
+                  color: isDelivery ? palette.info : palette.success,
+                  backgroundColor: isDelivery
+                      ? palette.infoBg
+                      : palette.successBg,
+                ),
               ),
             ],
           ),
@@ -206,12 +231,12 @@ class _ReceiptCard extends StatelessWidget {
           Text(
             'Rincian Material',
             style: TextStyle(
-              fontSize: 13.5,
+              fontSize: 14,
               fontWeight: FontWeight.w700,
               color: palette.textPrimary,
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           if (receipt.items.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
@@ -272,13 +297,20 @@ class _ReceiptCard extends StatelessWidget {
               label: 'Biaya Pengiriman',
               value: CurrencyFormatter.formatIdr(receipt.deliveryFee),
             ),
-          const SizedBox(height: 6),
-          _SummaryRow(
-            label: 'Grand Total',
-            value: CurrencyFormatter.formatIdr(receipt.grandTotal),
-            isTotal: true,
-          ),
           const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: palette.primarySoft,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: _SummaryRow(
+              label: 'Grand Total',
+              value: CurrencyFormatter.formatIdr(receipt.grandTotal),
+              isTotal: true,
+            ),
+          ),
+          const SizedBox(height: 10),
           _SummaryRow(
             label: receipt.paymentMethod == PaymentMethod.tempo
                 ? 'Status Piutang'
@@ -351,23 +383,25 @@ class _SummaryRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = AppColors.of(context);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
+      padding: EdgeInsets.only(bottom: isTotal ? 0 : 4),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: isTotal ? 15 : 13,
-              fontWeight: isTotal ? FontWeight.w700 : FontWeight.w500,
-              color: isTotal ? palette.textPrimary : palette.textSecondary,
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: isTotal ? 15 : 13,
+                fontWeight: isTotal ? FontWeight.w700 : FontWeight.w500,
+                color: isTotal ? palette.textPrimary : palette.textSecondary,
+              ),
             ),
           ),
           Text(
             value,
             style: TextStyle(
-              fontSize: isTotal ? 16 : 13.5,
-              fontWeight: FontWeight.w700,
+              fontSize: isTotal ? 16.5 : 13.5,
+              fontWeight: FontWeight.w800,
               color: isTotal ? palette.primary : palette.textPrimary,
               fontFeatures: const [FontFeature.tabularFigures()],
             ),

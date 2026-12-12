@@ -4,19 +4,17 @@ import 'package:stelliform_mobile/app/config/app_colors.dart';
 import 'package:stelliform_mobile/app/config/routes.dart';
 import 'package:stelliform_mobile/core/network/api_endpoints.dart';
 import 'package:stelliform_mobile/core/widgets/custom_button.dart';
+import 'package:stelliform_mobile/core/widgets/erp_bottom_nav_bar.dart';
 import 'package:stelliform_mobile/core/widgets/loading_indicator.dart';
+import 'package:stelliform_mobile/core/widgets/pill_filter_row.dart';
 import 'package:stelliform_mobile/features/auth/controllers/auth_controller.dart';
 import 'package:stelliform_mobile/features/scm/controllers/procurement_controller.dart';
 import 'package:stelliform_mobile/features/scm/data/models/procurement_model.dart';
 import 'package:stelliform_mobile/features/scm/presentation/widgets/procurement_order_card.dart';
 
-/// Stage 3 Owner Final Procurement Approval screen (`Role: Owner`).
-///
-/// Displays POs in `Verifikasi Finance` status with final actions:
-/// - **Setujui (Approve PO)** -> transitions to `Disetujui` (enabling Gudang Goods Receipt)
-/// - **Tolak (Reject PO)** -> transitions to `Ditolak` with mandatory reason note
+/// Stage 3 Owner Final Procurement Approval screen (`Role: Owner`) with
+/// shortcut to Stock Opname audit approval.
 class OwnerProcurementScreen extends StatefulWidget {
-  /// Creates an [OwnerProcurementScreen].
   const OwnerProcurementScreen({super.key});
 
   @override
@@ -108,6 +106,11 @@ class _OwnerProcurementScreenState extends State<OwnerProcurementScreen> {
         actions: [
           const ThemeToggleButton(),
           IconButton(
+            tooltip: 'Approval Stock Opname',
+            icon: const Icon(Icons.inventory_2_outlined),
+            onPressed: () => ErpNavPaths.go(context, AppRoutes.stockOpname),
+          ),
+          IconButton(
             tooltip: 'Muat Ulang Approval',
             icon: const Icon(Icons.refresh_rounded),
             onPressed: procurement.isLoading
@@ -122,44 +125,36 @@ class _OwnerProcurementScreenState extends State<OwnerProcurementScreen> {
       drawer: const ErpNavigationDrawer(
         currentPath: AppRoutes.ownerProcurement,
       ),
+      bottomNavigationBar: const ErpBottomNavBar(
+        currentPath: AppRoutes.ownerProcurement,
+      ),
       body: SafeArea(
         child: Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: ChoiceChip(
-                      label: Text(
+            Container(
+              color: palette.surface,
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: PillFilterRow<bool>(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                items: [
+                  PillFilterItem(
+                    value: true,
+                    label:
                         'Verifikasi Finance (${procurement.ownerPendingQueue.length})',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      selected: _showPendingOnly,
-                      onSelected: (_) =>
-                          setState(() => _showPendingOnly = true),
-                    ),
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: ChoiceChip(
-                      label: Text(
-                        'Semua PO (${procurement.allOrders.length})',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      selected: !_showPendingOnly,
-                      onSelected: (_) =>
-                          setState(() => _showPendingOnly = false),
-                    ),
+                  PillFilterItem(
+                    value: false,
+                    label: 'Semua PO (${procurement.allOrders.length})',
                   ),
                 ],
+                selectedValue: _showPendingOnly,
+                onSelected: (val) => setState(() => _showPendingOnly = val),
               ),
             ),
             if (procurement.errorMessage != null)
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
                 child: ApiErrorBanner(
                   message: procurement.errorMessage!,
                   onRetry: () => procurement.loadAll(
@@ -200,12 +195,12 @@ class _OwnerProcurementScreenState extends State<OwnerProcurementScreen> {
                       },
                     )
                   : ListView.builder(
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
                       itemCount: orders.length,
                       itemBuilder: (context, index) {
                         final order = orders[index];
                         return Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
+                          padding: const EdgeInsets.only(bottom: 12),
                           child: ProcurementOrderCard(
                             order: order,
                             footerActions: procurement.canOwnerDecide(order)

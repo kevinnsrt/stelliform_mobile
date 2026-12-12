@@ -6,7 +6,9 @@ import 'package:stelliform_mobile/app/utils/currency_formatter.dart';
 import 'package:stelliform_mobile/core/network/api_endpoints.dart';
 import 'package:stelliform_mobile/core/widgets/custom_button.dart';
 import 'package:stelliform_mobile/core/widgets/custom_textfield.dart';
+import 'package:stelliform_mobile/core/widgets/erp_bottom_nav_bar.dart';
 import 'package:stelliform_mobile/core/widgets/loading_indicator.dart';
+import 'package:stelliform_mobile/core/widgets/pill_filter_row.dart';
 import 'package:stelliform_mobile/features/auth/controllers/auth_controller.dart';
 import 'package:stelliform_mobile/features/cashier/data/cashier_models.dart';
 import 'package:stelliform_mobile/features/scm/controllers/procurement_controller.dart';
@@ -16,7 +18,6 @@ import 'package:stelliform_mobile/features/scm/presentation/widgets/procurement_
 
 /// Warehouse Purchase Order submission & Goods Receipt screen (`Role: Gudang`).
 class ProcurementScreen extends StatefulWidget {
-  /// Creates a [ProcurementScreen].
   const ProcurementScreen({super.key});
 
   @override
@@ -65,21 +66,17 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
       return;
     }
 
-    SupplierModel selectedSupplier = activeSuppliers.first;
-    ProductItem selectedProduct = catalogProducts.first;
-    final qtyController = TextEditingController(text: '20');
-    final priceController = TextEditingController(
-      text:
-          (selectedProduct.costPrice ??
-                  (selectedProduct.defaultOption.price * 0.8))
-              .round()
-              .toString(),
-    );
+    SupplierModel? selectedSupplier;
+    SupplierModel? poSupplier;
+    ProductItem? selectedProduct;
+    final qtyController = TextEditingController();
+    final priceController = TextEditingController();
     final alasanController = TextEditingController();
     final draftItems = <ProcurementItemModel>[];
     String? formError;
+    var isSubmittingPo = false;
 
-    final submitted = await showModalBottomSheet<bool>(
+    final created = await showModalBottomSheet<ProcurementOrderModel>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -90,6 +87,20 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
           final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
 
           void addLineItem() {
+            final activeSupplier = selectedSupplier ?? poSupplier;
+            if (activeSupplier == null) {
+              setModalState(() {
+                formError = 'Pilih supplier terlebih dahulu.';
+              });
+              return;
+            }
+            final product = selectedProduct;
+            if (product == null) {
+              setModalState(() {
+                formError = 'Pilih produk material terlebih dahulu.';
+              });
+              return;
+            }
             final qty = double.tryParse(qtyController.text.trim()) ?? 0;
             final price = double.tryParse(priceController.text.trim()) ?? 0;
             if (qty <= 0 || price <= 0) {
@@ -100,18 +111,21 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
             }
             setModalState(() {
               formError = null;
+              poSupplier = activeSupplier;
               draftItems.add(
                 ProcurementItemModel(
-                  idProduk: selectedProduct.id,
-                  namaProduk: selectedProduct.name,
-                  sku: selectedProduct.sku,
-                  satuan:
-                      selectedProduct.rawUnitLabel ??
-                      selectedProduct.baseUnit.label,
+                  idProduk: product.id,
+                  namaProduk: product.name,
+                  sku: product.sku,
+                  satuan: product.rawUnitLabel ?? product.baseUnit.label,
                   jumlahDiminta: qty,
                   perkiraanHarga: price,
                 ),
               );
+              selectedSupplier = null;
+              selectedProduct = null;
+              qtyController.clear();
+              priceController.clear();
             });
           }
 
@@ -124,7 +138,7 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
             decoration: BoxDecoration(
               color: palette.surface,
               borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(20),
+                top: Radius.circular(24),
               ),
               border: Border(top: BorderSide(color: palette.border)),
             ),
@@ -140,7 +154,7 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
                       height: 4,
                       decoration: BoxDecoration(
                         color: palette.border,
-                        borderRadius: BorderRadius.circular(2),
+                        borderRadius: BorderRadius.circular(999),
                       ),
                     ),
                   ),
@@ -151,7 +165,7 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
                         child: Text(
                           'Ajukan Purchase Order (PO) Baru',
                           style: TextStyle(
-                            fontSize: 16,
+                            fontSize: 16.5,
                             fontWeight: FontWeight.w700,
                             color: palette.textPrimary,
                           ),
@@ -160,8 +174,9 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
                       IconButton(
                         tooltip: 'Tutup formulir PO',
                         visualDensity: VisualDensity.compact,
-                        onPressed: () =>
-                            Navigator.of(sheetContext).pop(false),
+                        onPressed: isSubmittingPo
+                            ? null
+                            : () => Navigator.of(sheetContext).pop(),
                         icon: const Icon(Icons.close_rounded),
                       ),
                     ],
@@ -176,8 +191,12 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
                   ),
                   const SizedBox(height: 14),
                   DropdownButtonFormField<SupplierModel>(
+                    key: ValueKey(
+                      'po_supplier_${selectedSupplier?.id ?? 'empty'}',
+                    ),
                     initialValue: selectedSupplier,
                     isExpanded: true,
+                    hint: const Text('Pilih Supplier'),
                     decoration: const InputDecoration(
                       labelText: 'Pilih Supplier',
                     ),
@@ -193,16 +212,20 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
                           ),
                         )
                         .toList(),
-                    onChanged: (value) {
-                      if (value != null) {
-                        setModalState(() => selectedSupplier = value);
-                      }
-                    },
+                    onChanged: isSubmittingPo
+                        ? null
+                        : (value) {
+                            setModalState(() => selectedSupplier = value);
+                          },
                   ),
                   const SizedBox(height: 12),
                   DropdownButtonFormField<ProductItem>(
+                    key: ValueKey(
+                      'po_product_${selectedProduct?.id ?? 'empty'}',
+                    ),
                     initialValue: selectedProduct,
                     isExpanded: true,
+                    hint: const Text('Pilih Produk Material'),
                     decoration: const InputDecoration(
                       labelText: 'Pilih Produk Material',
                     ),
@@ -218,18 +241,22 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
                           ),
                         )
                         .toList(),
-                    onChanged: (value) {
-                      if (value != null) {
-                        setModalState(() {
-                          selectedProduct = value;
-                          priceController.text =
-                              (value.costPrice ??
-                                      (value.defaultOption.price * 0.8))
-                                  .round()
-                                  .toString();
-                        });
-                      }
-                    },
+                    onChanged: isSubmittingPo
+                        ? null
+                        : (value) {
+                            setModalState(() {
+                              selectedProduct = value;
+                              if (value != null) {
+                                priceController.text =
+                                    (value.costPrice ??
+                                            (value.defaultOption.price * 0.8))
+                                        .round()
+                                        .toString();
+                              } else {
+                                priceController.clear();
+                              }
+                            });
+                          },
                   ),
                   const SizedBox(height: 10),
                   Row(
@@ -238,7 +265,7 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
                         child: CustomTextField(
                           controller: qtyController,
                           label:
-                              'Kuantitas (${selectedProduct.rawUnitLabel ?? selectedProduct.baseUnit.label})',
+                              'Kuantitas (${selectedProduct?.rawUnitLabel ?? selectedProduct?.baseUnit.label ?? 'Unit'})',
                           keyboardType: const TextInputType.numberWithOptions(
                             decimal: true,
                           ),
@@ -264,15 +291,28 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
                   if (draftItems.isNotEmpty) ...[
                     const SizedBox(height: 12),
                     Container(
-                      padding: const EdgeInsets.all(10),
+                      padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
                         color: palette.surfaceMuted,
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(14),
                         border: Border.all(color: palette.border),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          if (poSupplier != null) ...[
+                            Text(
+                              'Supplier: ${poSupplier!.namaSupplier}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: palette.textSecondary,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                          ],
                           ...draftItems.asMap().entries.map((entry) {
                             final idx = entry.key;
                             final line = entry.value;
@@ -320,7 +360,7 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
                           Text(
                             'Total Estimasi PO: ${CurrencyFormatter.formatIdr(draftTotal)}',
                             style: TextStyle(
-                              fontSize: 13,
+                              fontSize: 13.5,
                               fontWeight: FontWeight.w700,
                               color: palette.primary,
                             ),
@@ -349,8 +389,9 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
                     children: [
                       Expanded(
                         child: TextButton(
-                          onPressed: () =>
-                              Navigator.of(sheetContext).pop(false),
+                          onPressed: isSubmittingPo
+                              ? null
+                              : () => Navigator.of(sheetContext).pop(),
                           child: const Text('Batal'),
                         ),
                       ),
@@ -361,16 +402,58 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
                           key: const ValueKey('po_submit_button'),
                           label: 'Kirim Pengajuan PO',
                           icon: Icons.send_rounded,
-                          onPressed: () {
-                            if (draftItems.isEmpty) {
-                              setModalState(() {
-                                formError =
-                                    'Tambahkan minimal 1 item sebelum mengirim PO.';
-                              });
-                              return;
-                            }
-                            Navigator.of(sheetContext).pop(true);
-                          },
+                          variant: CustomButtonVariant.executive,
+                          isLoading: isSubmittingPo,
+                          onPressed: isSubmittingPo
+                              ? null
+                              : () async {
+                                  final supplier =
+                                      poSupplier ?? selectedSupplier;
+                                  if (draftItems.isEmpty || supplier == null) {
+                                    setModalState(() {
+                                      formError =
+                                          'Tambahkan minimal 1 item sebelum mengirim PO.';
+                                    });
+                                    return;
+                                  }
+                                  setModalState(() {
+                                    isSubmittingPo = true;
+                                    formError = null;
+                                  });
+                                  try {
+                                    final requester =
+                                        this.context
+                                            .read<AuthController>()
+                                            .currentUser
+                                            ?.name ??
+                                        'Staff Gudang';
+                                    final result = await procurement
+                                        .submitPurchaseOrder(
+                                          supplier: supplier,
+                                          items: draftItems,
+                                          alasan: alasanController.text,
+                                          requestedBy: requester,
+                                        );
+                                    if (!mounted) return;
+                                    if (result != null) {
+                                      if (sheetContext.mounted) {
+                                        Navigator.of(sheetContext).pop(result);
+                                      }
+                                    } else if (sheetContext.mounted) {
+                                      setModalState(() {
+                                        formError =
+                                            procurement.errorMessage ??
+                                            'Gagal mengirim pengajuan pengadaan.';
+                                      });
+                                    }
+                                  } finally {
+                                    if (sheetContext.mounted) {
+                                      setModalState(
+                                        () => isSubmittingPo = false,
+                                      );
+                                    }
+                                  }
+                                },
                         ),
                       ),
                     ],
@@ -383,23 +466,7 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
       ),
     );
 
-    if (submitted != true || !mounted) return;
-    final requester =
-        context.read<AuthController>().currentUser?.name ?? 'Staff Gudang';
-    final created = await procurement.submitPurchaseOrder(
-      supplier: selectedSupplier,
-      items: draftItems,
-      alasan: alasanController.text,
-      requestedBy: requester,
-    );
-    if (!mounted) return;
-    if (created == null) {
-      ApiErrorFeedback.showSnackBar(
-        context,
-        procurement.lastException ?? procurement.errorMessage,
-      );
-      return;
-    }
+    if (created == null || !mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
@@ -500,6 +567,7 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
   @override
   Widget build(BuildContext context) {
     final procurement = context.watch<ProcurementController>();
+    final palette = AppColors.of(context);
     final orders = _statusFilter == null
         ? procurement.allOrders
         : procurement.allOrders
@@ -529,37 +597,33 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
         icon: const Icon(Icons.add_shopping_cart_rounded),
         label: const Text('Ajukan PO'),
       ),
+      bottomNavigationBar: ErpBottomNavBar(
+        currentPath: AppRoutes.procurement,
+        onCenterActionOverride: _openCreatePoModal,
+      ),
       body: SafeArea(
         child: Column(
           children: [
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-              child: Row(
-                children: [
-                  FilterChip(
-                    label: const Text('Semua'),
-                    selected: _statusFilter == null,
-                    onSelected: (_) => setState(() => _statusFilter = null),
-                  ),
-                  const SizedBox(width: 8),
+            Container(
+              color: palette.surface,
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: PillFilterRow<ProcurementStatus?>(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                items: [
+                  const PillFilterItem(value: null, label: 'Semua'),
                   ...ProcurementStatus.values.map(
-                    (status) => Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: FilterChip(
-                        label: Text(status.label),
-                        selected: _statusFilter == status,
-                        onSelected: (_) =>
-                            setState(() => _statusFilter = status),
-                      ),
-                    ),
+                    (status) =>
+                        PillFilterItem(value: status, label: status.label),
                   ),
                 ],
+                selectedValue: _statusFilter,
+                onSelected: (value) => setState(() => _statusFilter = value),
               ),
             ),
             if (procurement.errorMessage != null)
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
                 child: ApiErrorBanner(
                   message: procurement.errorMessage!,
                   onRetry: () => procurement.loadAll(),
@@ -590,12 +654,12 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
                       },
                     )
                   : ListView.builder(
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
                       itemCount: orders.length,
                       itemBuilder: (context, index) {
                         final order = orders[index];
                         return Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
+                          padding: const EdgeInsets.only(bottom: 12),
                           child: ProcurementOrderCard(
                             order: order,
                             footerActions:

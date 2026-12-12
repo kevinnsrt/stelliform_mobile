@@ -2,8 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:stelliform_mobile/app/config/app_colors.dart';
 import 'package:stelliform_mobile/app/utils/currency_formatter.dart';
 import 'package:stelliform_mobile/app/utils/date_formatter.dart';
+import 'package:stelliform_mobile/core/widgets/app_surface_card.dart';
 import 'package:stelliform_mobile/core/widgets/custom_textfield.dart';
-import 'package:stelliform_mobile/core/widgets/loading_indicator.dart';
+import 'package:stelliform_mobile/core/widgets/status_pill_badge.dart';
 import 'package:stelliform_mobile/features/scm/data/models/procurement_model.dart';
 
 /// Shared validated dialog capturing mandatory rejection notes for PO approvals.
@@ -82,194 +83,192 @@ Future<String?> showProcurementRejectionDialog(
   );
 }
 
-/// Shared overflow-safe Purchase Order card rendered across Gudang, Finance, and Owner views.
+/// Shared overflow-safe Purchase Order card with left vertical status accent bar
+/// rendered across Gudang, Finance, and Owner views.
 class ProcurementOrderCard extends StatelessWidget {
-  /// Creates a [ProcurementOrderCard].
   const ProcurementOrderCard({
     required this.order,
     super.key,
     this.footerActions,
   });
 
-  /// Purchase Order data record.
   final ProcurementOrderModel order;
-
-  /// Optional role-specific action row rendered at the bottom of the card.
   final Widget? footerActions;
 
   @override
   Widget build(BuildContext context) {
     final palette = AppColors.of(context);
     final status = order.status;
+    final statusColor = status.colorFor(palette);
 
-    return Card(
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        order.nomorPengadaan,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.w700,
-                          color: palette.textPrimary,
-                        ),
+    return AppSurfaceCard(
+      padding: const EdgeInsets.all(15),
+      accentStripeColor: statusColor,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      order.nomorPengadaan,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: palette.textPrimary,
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        order.supplier.namaSupplier,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: palette.primary,
-                        ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      order.supplier.namaSupplier,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: palette.primary,
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 8),
-                ErpStatusBadge(
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: StatusPillBadge(
                   label: status.label,
-                  color: status.colorFor(palette),
+                  color: statusColor,
                   backgroundColor: status.softColorFor(palette),
                 ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'Diajukan ${DateFormatter.formatDateTime(order.tanggalPengajuan)} • ${order.namaPengaju}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 12, color: palette.textSecondary),
-            ),
-            if (order.alasan.trim().isNotEmpty) ...[
-              const SizedBox(height: 6),
-              Text(
-                order.alasan,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12.5, color: palette.textSecondary),
               ),
             ],
-            const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: palette.surfaceMuted,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: palette.border),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  ...order.items.map(
-                    (item) => Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            item.namaProduk,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                              color: palette.textPrimary,
-                            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Diajukan ${DateFormatter.formatDateTime(order.tanggalPengajuan)} • ${order.namaPengaju}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 12, color: palette.textSecondary),
+          ),
+          if (order.alasan.trim().isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              order.alasan,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 12.5, color: palette.textSecondary),
+            ),
+          ],
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: palette.surfaceMuted,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: palette.border),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ...order.items.map(
+                  (item) => Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          item.namaProduk,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: palette.textPrimary,
                           ),
-                          const SizedBox(height: 2),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  item.perkiraanHarga > 0
-                                      ? '${item.formattedQuantity} × ${CurrencyFormatter.formatIdr(item.perkiraanHarga)}'
-                                      : '${item.formattedQuantity} × Harga belum diisi',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: item.perkiraanHarga > 0
-                                        ? palette.textSecondary
-                                        : palette.warning,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                CurrencyFormatter.formatIdr(
-                                  item.estimasiSubtotal,
-                                ),
+                        ),
+                        const SizedBox(height: 2),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                item.perkiraanHarga > 0
+                                    ? '${item.formattedQuantity} × ${CurrencyFormatter.formatIdr(item.perkiraanHarga)}'
+                                    : '${item.formattedQuantity} × Harga belum diisi',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: palette.textPrimary,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
-                                  ],
+                                  color: item.perkiraanHarga > 0
+                                      ? palette.textSecondary
+                                      : palette.warning,
                                 ),
                               ),
-                            ],
-                          ),
-                        ],
-                      ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              CurrencyFormatter.formatIdr(
+                                item.estimasiSubtotal,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: palette.textPrimary,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
                   ),
-                  Divider(height: 10, color: palette.border),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Estimasi Total (${order.totalItemCount} item)',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: palette.textSecondary,
-                          ),
-                        ),
-                      ),
-                      Text(
-                        CurrencyFormatter.formatIdr(order.totalEstimasi),
+                ),
+                Divider(height: 12, color: palette.border),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Estimasi Total (${order.totalItemCount} item)',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w800,
-                          color: palette.primary,
-                          fontFeatures: const [FontFeature.tabularFigures()],
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: palette.textSecondary,
                         ),
                       ),
-                    ],
-                  ),
-                ],
-              ),
+                    ),
+                    Text(
+                      CurrencyFormatter.formatIdr(order.totalEstimasi),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w800,
+                        color: palette.primary,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
-            const SizedBox(height: 8),
-            _WorkflowAuditTrail(order: order),
-            if (footerActions != null) ...[
-              const SizedBox(height: 12),
-              footerActions!,
-            ],
+          ),
+          const SizedBox(height: 10),
+          _WorkflowAuditTrail(order: order),
+          if (footerActions != null) ...[
+            const SizedBox(height: 12),
+            footerActions!,
           ],
-        ),
+        ],
       ),
     );
   }
@@ -328,16 +327,16 @@ class _WorkflowAuditTrail extends StatelessWidget {
           const SizedBox(height: 6),
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.all(8),
+            padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: palette.dangerSoft,
-              borderRadius: BorderRadius.circular(8),
+              color: palette.dangerBg,
+              borderRadius: BorderRadius.circular(10),
             ),
             child: Text(
               'Alasan Tolak: ${order.catatanPenolakan}',
               style: TextStyle(
                 fontSize: 12,
-                fontWeight: FontWeight.w500,
+                fontWeight: FontWeight.w600,
                 color: palette.danger,
               ),
             ),

@@ -5,22 +5,20 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import 'package:stelliform_mobile/app/config/app_colors.dart';
+import 'package:stelliform_mobile/core/widgets/app_surface_card.dart';
 import 'package:stelliform_mobile/core/widgets/custom_button.dart';
 import 'package:stelliform_mobile/core/widgets/custom_textfield.dart';
 import 'package:stelliform_mobile/core/widgets/loading_indicator.dart';
 import 'package:stelliform_mobile/features/scm/controllers/scm_controller.dart';
 import 'package:stelliform_mobile/features/scm/data/scm_models.dart';
 
-/// Bottom sheet for capturing photo proof, receiver signature, and notes
-/// before submitting Proof of Delivery (POD) to the existing gateway.
+/// Executive Proof of Delivery (POD) capture bottom sheet with rounded photo
+/// & digital signature frames.
 class DeliveryPodSheet extends StatefulWidget {
-  /// Creates a [DeliveryPodSheet] for [order].
   const DeliveryPodSheet({required this.order, super.key});
 
-  /// Delivery order that is currently in transit.
   final DeliveryOrder order;
 
-  /// Shows the POD sheet and resolves `true` when the delivery is completed.
   static Future<bool?> show(BuildContext context, DeliveryOrder order) {
     final palette = AppColors.of(context);
     return showModalBottomSheet<bool>(
@@ -29,7 +27,7 @@ class DeliveryPodSheet extends StatefulWidget {
       useSafeArea: true,
       backgroundColor: palette.surface,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (_) => DeliveryPodSheet(order: order),
     );
@@ -197,8 +195,17 @@ class _DeliveryPodSheetState extends State<DeliveryPodSheet> {
         height: maxHeight,
         child: Column(
           children: [
+            const SizedBox(height: 10),
+            Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: palette.border,
+                borderRadius: BorderRadius.circular(999),
+              ),
+            ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(18, 14, 10, 10),
+              padding: const EdgeInsets.fromLTRB(18, 12, 10, 10),
               child: Row(
                 children: [
                   Expanded(
@@ -208,7 +215,7 @@ class _DeliveryPodSheetState extends State<DeliveryPodSheet> {
                         Text(
                           'Upload Bukti Pengiriman',
                           style: TextStyle(
-                            fontSize: 16,
+                            fontSize: 16.5,
                             fontWeight: FontWeight.w700,
                             color: palette.textPrimary,
                           ),
@@ -243,212 +250,240 @@ class _DeliveryPodSheetState extends State<DeliveryPodSheet> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      'Foto Bukti Serah Terima',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        color: palette.textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'Ambil foto material yang telah diturunkan di lokasi pelanggan.',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: palette.textSecondary,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    if (_proofPhotoBytes != null) ...[
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(10),
-                        child: Stack(
-                          alignment: Alignment.topRight,
-                          children: [
-                            Image.memory(
-                              _proofPhotoBytes!,
-                              height: 170,
-                              width: double.infinity,
-                              fit: BoxFit.cover,
-                            ),
-                            Padding(
-                              padding: const EdgeInsets.all(8),
-                              child: IconButton.filled(
-                                tooltip: 'Hapus foto bukti',
-                                style: IconButton.styleFrom(
-                                  backgroundColor: palette.danger,
-                                  foregroundColor: palette.onDanger,
-                                ),
-                                icon: Icon(
-                                  Icons.delete_rounded,
-                                  size: 18,
-                                  color: palette.onDanger,
-                                ),
-                                onPressed: _isSubmitting
-                                    ? null
-                                    : () {
-                                        setState(() {
-                                          _proofPhotoBytes = null;
-                                          _proofPhotoName = null;
-                                        });
-                                      },
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'File: ${_proofPhotoName ?? 'pod_photo.jpg'}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: palette.success,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                    ],
-                    Row(
-                      children: [
-                        Expanded(
-                          child: CustomButton(
-                            key: const ValueKey('pod_photo_camera'),
-                            label: 'Ambil Foto (Kamera)',
-                            icon: Icons.camera_alt_rounded,
-                            variant: CustomButtonVariant.secondary,
-                            onPressed: _isSubmitting
-                                ? null
-                                : () => _pickProofPhoto(ImageSource.camera),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: CustomButton(
-                            key: const ValueKey('pod_photo_gallery'),
-                            label: 'Pilih Galeri',
-                            icon: Icons.photo_library_outlined,
-                            variant: CustomButtonVariant.outline,
-                            onPressed: _isSubmitting
-                                ? null
-                                : () => _pickProofPhoto(ImageSource.gallery),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const Divider(height: 28),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Tanda Tangan Digital Penerima',
+                    AppSurfaceCard(
+                      backgroundColor: palette.surfaceMuted,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Foto Bukti Serah Terima',
                             style: TextStyle(
-                              fontSize: 14,
+                              fontSize: 14.5,
                               fontWeight: FontWeight.w700,
                               color: palette.textPrimary,
                             ),
                           ),
-                        ),
-                        TextButton(
-                          onPressed: _isSubmitting || _signatureStrokes.isEmpty
-                              ? null
-                              : () {
-                                  setState(() {
-                                    _signatureStrokes.removeLast();
-                                  });
-                                },
-                          child: const Text('Undo'),
-                        ),
-                        TextButton(
-                          onPressed: _isSubmitting || _signatureStrokes.isEmpty
-                              ? null
-                              : () {
-                                  setState(() {
-                                    _signatureStrokes.clear();
-                                    _activeStroke = [];
-                                  });
-                                },
-                          child: Text(
-                            'Bersihkan',
-                            style: TextStyle(color: palette.danger),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    LayoutBuilder(
-                      builder: (context, constraints) {
-                        _canvasSize = Size(constraints.maxWidth, 160);
-                        return Container(
-                          height: 160,
-                          width: double.infinity,
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(
-                              color: _signatureStrokes.isNotEmpty
-                                  ? palette.primary
-                                  : palette.controlBorder,
-                              width: _signatureStrokes.isNotEmpty ? 1.6 : 1.2,
+                          const SizedBox(height: 2),
+                          Text(
+                            'Ambil foto material yang telah diturunkan di lokasi pelanggan.',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: palette.textSecondary,
                             ),
                           ),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(9),
-                            child: GestureDetector(
-                              key: const ValueKey('pod_signature_pad'),
-                              onPanStart: _isSubmitting
-                                  ? null
-                                  : (details) {
-                                      setState(() {
-                                        _activeStroke = [details.localPosition];
-                                        _signatureStrokes.add(_activeStroke);
-                                      });
-                                    },
-                              onPanUpdate: _isSubmitting
-                                  ? null
-                                  : (details) {
-                                      setState(() {
-                                        _activeStroke.add(
-                                          details.localPosition,
-                                        );
-                                      });
-                                    },
-                              onPanEnd: _isSubmitting
-                                  ? null
-                                  : (_) {
-                                      _activeStroke = [];
-                                    },
+                          const SizedBox(height: 12),
+                          if (_proofPhotoBytes != null) ...[
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(16),
                               child: Stack(
+                                alignment: Alignment.topRight,
                                 children: [
-                                  CustomPaint(
-                                    size: Size(constraints.maxWidth, 160),
-                                    painter: _PodSignaturePainter(
-                                      strokes: _signatureStrokes,
-                                      strokeColor: AppColors.lightTextPrimary,
-                                      guideColor: AppColors.lightBorder,
+                                  Image.memory(
+                                    _proofPhotoBytes!,
+                                    height: 172,
+                                    width: double.infinity,
+                                    fit: BoxFit.cover,
+                                  ),
+                                  Padding(
+                                    padding: const EdgeInsets.all(8),
+                                    child: IconButton.filled(
+                                      tooltip: 'Hapus foto bukti',
+                                      style: IconButton.styleFrom(
+                                        backgroundColor: palette.danger,
+                                        foregroundColor: palette.onDanger,
+                                      ),
+                                      icon: Icon(
+                                        Icons.delete_rounded,
+                                        size: 18,
+                                        color: palette.onDanger,
+                                      ),
+                                      onPressed: _isSubmitting
+                                          ? null
+                                          : () {
+                                              setState(() {
+                                                _proofPhotoBytes = null;
+                                                _proofPhotoName = null;
+                                              });
+                                            },
                                     ),
                                   ),
-                                  if (_signatureStrokes.isEmpty)
-                                    const Center(
-                                      child: IgnorePointer(
-                                        child: Text(
-                                          'Tanda tangan pelanggan di area kertas ini',
-                                          style: TextStyle(
-                                            color: AppColors.textMuted,
-                                            fontSize: 12.5,
-                                            fontWeight: FontWeight.w500,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
                                 ],
                               ),
                             ),
+                            const SizedBox(height: 8),
+                            Text(
+                              'File: ${_proofPhotoName ?? 'pod_photo.jpg'}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: palette.success,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                          ],
+                          Row(
+                            children: [
+                              Expanded(
+                                child: CustomButton(
+                                  key: const ValueKey('pod_photo_camera'),
+                                  label: 'Ambil Foto (Kamera)',
+                                  icon: Icons.camera_alt_rounded,
+                                  variant: CustomButtonVariant.primary,
+                                  onPressed: _isSubmitting
+                                      ? null
+                                      : () =>
+                                            _pickProofPhoto(ImageSource.camera),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: CustomButton(
+                                  key: const ValueKey('pod_photo_gallery'),
+                                  label: 'Pilih Galeri',
+                                  icon: Icons.photo_library_outlined,
+                                  variant: CustomButtonVariant.outline,
+                                  onPressed: _isSubmitting
+                                      ? null
+                                      : () => _pickProofPhoto(
+                                          ImageSource.gallery,
+                                        ),
+                                ),
+                              ),
+                            ],
                           ),
-                        );
-                      },
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    AppSurfaceCard(
+                      backgroundColor: palette.surfaceMuted,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  'Tanda Tangan Digital Penerima',
+                                  style: TextStyle(
+                                    fontSize: 14.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: palette.textPrimary,
+                                  ),
+                                ),
+                              ),
+                              TextButton(
+                                onPressed:
+                                    _isSubmitting || _signatureStrokes.isEmpty
+                                    ? null
+                                    : () {
+                                        setState(() {
+                                          _signatureStrokes.removeLast();
+                                        });
+                                      },
+                                child: const Text('Undo'),
+                              ),
+                              TextButton(
+                                onPressed:
+                                    _isSubmitting || _signatureStrokes.isEmpty
+                                    ? null
+                                    : () {
+                                        setState(() {
+                                          _signatureStrokes.clear();
+                                          _activeStroke = [];
+                                        });
+                                      },
+                                child: Text(
+                                  'Bersihkan',
+                                  style: TextStyle(color: palette.danger),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          LayoutBuilder(
+                            builder: (context, constraints) {
+                              _canvasSize = Size(constraints.maxWidth, 160);
+                              return Container(
+                                height: 160,
+                                width: double.infinity,
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(16),
+                                  border: Border.all(
+                                    color: _signatureStrokes.isNotEmpty
+                                        ? palette.primary
+                                        : palette.controlBorder,
+                                    width: _signatureStrokes.isNotEmpty
+                                        ? 1.8
+                                        : 1.2,
+                                  ),
+                                ),
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(15),
+                                  child: GestureDetector(
+                                    key: const ValueKey('pod_signature_pad'),
+                                    onPanStart: _isSubmitting
+                                        ? null
+                                        : (details) {
+                                            setState(() {
+                                              _activeStroke = [
+                                                details.localPosition,
+                                              ];
+                                              _signatureStrokes.add(
+                                                _activeStroke,
+                                              );
+                                            });
+                                          },
+                                    onPanUpdate: _isSubmitting
+                                        ? null
+                                        : (details) {
+                                            setState(() {
+                                              _activeStroke.add(
+                                                details.localPosition,
+                                              );
+                                            });
+                                          },
+                                    onPanEnd: _isSubmitting
+                                        ? null
+                                        : (_) {
+                                            _activeStroke = [];
+                                          },
+                                    child: Stack(
+                                      children: [
+                                        CustomPaint(
+                                          size: Size(constraints.maxWidth, 160),
+                                          painter: _PodSignaturePainter(
+                                            strokes: _signatureStrokes,
+                                            strokeColor:
+                                                AppColors.lightTextPrimary,
+                                            guideColor: AppColors.lightBorder,
+                                          ),
+                                        ),
+                                        if (_signatureStrokes.isEmpty)
+                                          const Center(
+                                            child: IgnorePointer(
+                                              child: Text(
+                                                'Tanda tangan pelanggan di area kertas ini',
+                                                style: TextStyle(
+                                                  color: AppColors.textMuted,
+                                                  fontSize: 12.5,
+                                                  fontWeight: FontWeight.w500,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ],
+                      ),
                     ),
                     const SizedBox(height: 14),
                     CustomTextField(
@@ -477,6 +512,7 @@ class _DeliveryPodSheetState extends State<DeliveryPodSheet> {
                 key: const ValueKey('pod_submit_button'),
                 label: 'Simpan & Selesaikan Pengiriman (POD)',
                 icon: Icons.verified_rounded,
+                variant: CustomButtonVariant.executive,
                 isLoading: _isSubmitting,
                 onPressed: _submit,
               ),

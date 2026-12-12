@@ -4,8 +4,11 @@ import 'package:stelliform_mobile/app/config/app_colors.dart';
 import 'package:stelliform_mobile/app/config/routes.dart';
 import 'package:stelliform_mobile/app/utils/currency_formatter.dart';
 import 'package:stelliform_mobile/app/utils/date_formatter.dart';
+import 'package:stelliform_mobile/core/widgets/app_surface_card.dart';
 import 'package:stelliform_mobile/core/widgets/custom_button.dart';
+import 'package:stelliform_mobile/core/widgets/erp_bottom_nav_bar.dart';
 import 'package:stelliform_mobile/core/widgets/loading_indicator.dart';
+import 'package:stelliform_mobile/core/widgets/status_pill_badge.dart';
 import 'package:stelliform_mobile/features/auth/controllers/auth_controller.dart';
 import 'package:stelliform_mobile/features/auth/data/auth_models.dart';
 import 'package:stelliform_mobile/features/finance/controllers/payroll_controller.dart';
@@ -14,7 +17,6 @@ import 'package:stelliform_mobile/features/finance/presentation/screens/payroll_
 
 /// Employee self-service payroll history screen (`GET /api/v1/user/payroll/history`).
 class DriverPayrollHistoryScreen extends StatefulWidget {
-  /// Creates a [DriverPayrollHistoryScreen].
   const DriverPayrollHistoryScreen({super.key});
 
   @override
@@ -66,6 +68,9 @@ class _DriverPayrollHistoryScreenState
       drawer: const ErpNavigationDrawer(
         currentPath: AppRoutes.myPayrollHistory,
       ),
+      bottomNavigationBar: const ErpBottomNavBar(
+        currentPath: AppRoutes.myPayrollHistory,
+      ),
       body: SafeArea(
         child: RefreshIndicator(
           onRefresh: controller.fetchMyPayrollHistory,
@@ -79,13 +84,10 @@ class _DriverPayrollHistoryScreenState
                 ),
                 const SizedBox(height: 12),
               ],
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: palette.surface,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: palette.border),
-                ),
+              AppSurfaceCard(
+                backgroundColor: palette.executiveNavy,
+                borderColor: palette.executiveSlate,
+                padding: const EdgeInsets.all(18),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -93,10 +95,10 @@ class _DriverPayrollHistoryScreenState
                       auth.currentUser?.name ?? 'Karyawan',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 15.5,
+                      style: const TextStyle(
+                        fontSize: 16,
                         fontWeight: FontWeight.w700,
-                        color: palette.textPrimary,
+                        color: Colors.white,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -104,27 +106,27 @@ class _DriverPayrollHistoryScreenState
                       'Total Gaji Cair (${slips.where((s) => s.isPaid).length} slip dibayar)',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
+                      style: const TextStyle(
                         fontSize: 12.5,
-                        color: palette.textSecondary,
+                        color: Color(0xFFCBD5E1),
                       ),
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 8),
                     Text(
                       CurrencyFormatter.formatIdr(totalReceived),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 21,
+                      style: const TextStyle(
+                        fontSize: 22,
                         fontWeight: FontWeight.w800,
-                        color: palette.primary,
-                        fontFeatures: const [FontFeature.tabularFigures()],
+                        color: Colors.white,
+                        fontFeatures: [FontFeature.tabularFigures()],
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 14),
               if (controller.isMyHistoryLoading && slips.isEmpty)
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 32),
@@ -145,7 +147,7 @@ class _DriverPayrollHistoryScreenState
               else
                 ...slips.map(
                   (slip) => Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
+                    padding: const EdgeInsets.only(bottom: 12),
                     child: _MyPayrollCard(
                       slip: slip,
                       onTap: () => showPayrollDetailSheet(
@@ -175,103 +177,98 @@ class _MyPayrollCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = AppColors.of(context);
-    return Card(
-      margin: EdgeInsets.zero,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    return AppSurfaceCard(
+      onTap: onTap,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          slip.nomorSlip,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: palette.primary,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          slip.periodLabel,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                            color: palette.textPrimary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  ErpStatusBadge(
-                    label: slip.status.label,
-                    color: slip.status.colorFor(palette),
-                    backgroundColor: slip.status.softColorFor(palette),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              _BreakdownRow(
-                label: 'Gaji Pokok',
-                value: CurrencyFormatter.formatIdr(slip.gajiPokok),
-              ),
-              _BreakdownRow(
-                label: '+ Insentif Pengantaran',
-                value: CurrencyFormatter.formatIdr(slip.totalInsentif),
-                valueColor: palette.info,
-              ),
-              if (slip.totalPotongan > 0)
-                _BreakdownRow(
-                  label: '- Potongan Kasbon',
-                  value: '-${CurrencyFormatter.formatIdr(slip.totalPotongan)}',
-                  valueColor: palette.danger,
-                ),
-              const Divider(height: 16),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      slip.tanggalDibayar != null
-                          ? 'Dibayar ${DateFormatter.formatFullDate(slip.tanggalDibayar!)}'
-                          : 'Tap untuk rincian slip',
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      slip.nomorSlip,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 11.5,
-                        color: palette.textSecondary,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: palette.primary,
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    CurrencyFormatter.formatIdr(slip.gajiBersih),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 15.5,
-                      fontWeight: FontWeight.w800,
-                      color: palette.primary,
-                      fontFeatures: const [FontFeature.tabularFigures()],
+                    const SizedBox(height: 2),
+                    Text(
+                      slip.periodLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: palette.textPrimary,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: StatusPillBadge(
+                  label: slip.status.label,
+                  color: slip.status.colorFor(palette),
+                  backgroundColor: slip.status.softColorFor(palette),
+                ),
               ),
             ],
           ),
-        ),
+          const SizedBox(height: 12),
+          _BreakdownRow(
+            label: 'Gaji Pokok',
+            value: CurrencyFormatter.formatIdr(slip.gajiPokok),
+          ),
+          _BreakdownRow(
+            label: '+ Insentif Pengantaran',
+            value: CurrencyFormatter.formatIdr(slip.totalInsentif),
+            valueColor: palette.info,
+          ),
+          if (slip.totalPotongan > 0)
+            _BreakdownRow(
+              label: '- Potongan Kasbon',
+              value: '-${CurrencyFormatter.formatIdr(slip.totalPotongan)}',
+              valueColor: palette.danger,
+            ),
+          const Divider(height: 18),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  slip.tanggalDibayar != null
+                      ? 'Dibayar ${DateFormatter.formatFullDate(slip.tanggalDibayar!)}'
+                      : 'Tap untuk rincian slip',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: palette.textSecondary,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                CurrencyFormatter.formatIdr(slip.gajiBersih),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: palette.primary,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

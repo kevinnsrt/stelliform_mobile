@@ -1,19 +1,22 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:stelliform_mobile/app/config/app_colors.dart';
 import 'package:stelliform_mobile/app/config/routes.dart';
 import 'package:stelliform_mobile/app/utils/currency_formatter.dart';
 import 'package:stelliform_mobile/app/utils/date_formatter.dart';
+import 'package:stelliform_mobile/core/widgets/app_surface_card.dart';
 import 'package:stelliform_mobile/core/widgets/custom_button.dart';
+import 'package:stelliform_mobile/core/widgets/erp_bottom_nav_bar.dart';
 import 'package:stelliform_mobile/core/widgets/loading_indicator.dart';
+import 'package:stelliform_mobile/core/widgets/metric_mini_card.dart';
+import 'package:stelliform_mobile/core/widgets/pill_filter_row.dart';
+import 'package:stelliform_mobile/core/widgets/role_dashboard_widgets.dart';
 import 'package:stelliform_mobile/features/auth/controllers/auth_controller.dart';
 import 'package:stelliform_mobile/features/owner/controllers/owner_controller.dart';
 import 'package:stelliform_mobile/features/owner/data/owner_models.dart';
 
 /// Executive analytics and operational control screen for Store Owner.
 class OwnerDashboardScreen extends StatefulWidget {
-  /// Creates an [OwnerDashboardScreen].
   const OwnerDashboardScreen({super.key});
 
   @override
@@ -42,8 +45,17 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
   @override
   Widget build(BuildContext context) {
     final owner = context.watch<OwnerController>();
+    final auth = context.watch<AuthController>();
     final palette = AppColors.of(context);
     final snapshot = owner.snapshot;
+
+    final marginRatio = (snapshot.netMarginPercent / 100).clamp(0.0, 1.0);
+    final paymentColors = [
+      palette.primary,
+      palette.successIcon,
+      palette.infoIcon,
+      palette.warningIcon,
+    ];
 
     return Scaffold(
       appBar: AppBar(
@@ -67,6 +79,9 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
         ],
       ),
       drawer: const ErpNavigationDrawer(currentPath: AppRoutes.ownerDashboard),
+      bottomNavigationBar: const ErpBottomNavBar(
+        currentPath: AppRoutes.ownerDashboard,
+      ),
       body: RefreshIndicator(
         onRefresh: owner.refreshAnalytics,
         child: ListView(
@@ -84,52 +99,72 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
               ),
               const SizedBox(height: 12),
             ],
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: palette.surface,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: palette.border),
+            DashboardGreetingHeader(
+              user: auth.currentUser,
+              notificationCount: snapshot.lowStockProducts.length,
+            ),
+            const SizedBox(height: 14),
+            PillFilterRow<AnalyticsPeriod>(
+              items: AnalyticsPeriod.values
+                  .map((p) => PillFilterItem(value: p, label: p.label))
+                  .toList(growable: false),
+              selectedValue: owner.selectedPeriod,
+              onSelected: owner.setPeriod,
+            ),
+            const SizedBox(height: 14),
+
+            // 1. Primary Radial Summary Card (Deep Midnight Navy Executive Banner)
+            RadialSummaryCard(
+              useExecutiveDark: true,
+              progress: marginRatio,
+              progressLabel: '${snapshot.netMarginPercent.toStringAsFixed(1)}%',
+              title: 'TB. Dobrak Mandiri • ${owner.selectedPeriod.label}',
+              headlineValue: CurrencyFormatter.formatCompactIdr(
+                snapshot.netProfit,
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'TB. DOBRAK MANDIRI',
-                    style: TextStyle(
-                      color: palette.textPrimary,
-                      fontSize: 15.5,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.2,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    'Pembaruan terakhir: ${DateFormatter.formatFullDate(snapshot.lastUpdated)}',
-                    style: TextStyle(
-                      color: palette.textSecondary,
-                      fontSize: 12,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: AnalyticsPeriod.values.map((period) {
-                      final isSelected = owner.selectedPeriod == period;
-                      return ChoiceChip(
-                        label: Text(period.label),
-                        selected: isSelected,
-                        onSelected: (_) => owner.setPeriod(period),
-                      );
-                    }).toList(),
-                  ),
-                ],
-              ),
+              subtitle:
+                  '${snapshot.totalTransactions} transaksi • Pembaruan ${DateFormatter.formatFullDate(snapshot.lastUpdated)}',
+              statusBadgeText: 'Laba Bersih',
+            ),
+            const SizedBox(height: 14),
+
+            // 2. Quick Actions Row (4 circular pastel 48x48 buttons)
+            QuickActionCirclesRow(
+              items: [
+                QuickActionItem(
+                  label: 'Approval PO',
+                  icon: Icons.fact_check_rounded,
+                  onTap: () =>
+                      ErpNavPaths.go(context, AppRoutes.ownerProcurement),
+                ),
+                QuickActionItem(
+                  label: 'Master Supplier',
+                  icon: Icons.factory_rounded,
+                  iconColor: palette.infoIcon,
+                  backgroundColor: palette.infoBg,
+                  onTap: () =>
+                      ErpNavPaths.go(context, AppRoutes.supplierManagement),
+                ),
+                QuickActionItem(
+                  label: 'Master Pelanggan',
+                  icon: Icons.groups_rounded,
+                  iconColor: palette.successIcon,
+                  backgroundColor: palette.successBg,
+                  onTap: () =>
+                      ErpNavPaths.go(context, AppRoutes.customerManagement),
+                ),
+                QuickActionItem(
+                  label: 'POS Kasir',
+                  icon: Icons.point_of_sale_rounded,
+                  iconColor: palette.warningIcon,
+                  backgroundColor: palette.warningBg,
+                  onTap: () => ErpNavPaths.go(context, AppRoutes.posCheckout),
+                ),
+              ],
             ),
             const SizedBox(height: 12),
 
-            // Primary Administration Actions (above the fold on compact mobile screens)
+            // Executive Admin Dual Action Buttons
             Row(
               children: [
                 Expanded(
@@ -137,7 +172,8 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
                     label: 'User Management',
                     icon: Icons.manage_accounts_rounded,
                     variant: CustomButtonVariant.secondary,
-                    onPressed: () => context.go(AppRoutes.userManagement),
+                    onPressed: () =>
+                        ErpNavPaths.go(context, AppRoutes.userManagement),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -145,268 +181,135 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
                   child: CustomButton(
                     label: 'Financial Reports',
                     icon: Icons.assessment_rounded,
-                    variant: CustomButtonVariant.primary,
-                    onPressed: () => context.go(AppRoutes.pnlReport),
+                    variant: CustomButtonVariant.executive,
+                    onPressed: () =>
+                        ErpNavPaths.go(context, AppRoutes.pnlReport),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                ActionChip(
-                  avatar: Icon(
-                    Icons.fact_check_rounded,
-                    size: 16,
-                    color: palette.primary,
-                  ),
-                  label: const Text('Approval PO'),
-                  onPressed: () => context.go(AppRoutes.ownerProcurement),
-                ),
-                ActionChip(
-                  avatar: Icon(
-                    Icons.factory_rounded,
-                    size: 16,
-                    color: palette.primary,
-                  ),
-                  label: const Text('Master Supplier'),
-                  onPressed: () => context.go(AppRoutes.supplierManagement),
-                ),
-                ActionChip(
-                  avatar: Icon(
-                    Icons.groups_rounded,
-                    size: 16,
-                    color: palette.primary,
-                  ),
-                  label: const Text('Master Pelanggan'),
-                  onPressed: () => context.go(AppRoutes.customerManagement),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
 
-            // Focal Financial Ledger Panel (hierarchical focal point)
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final sideBySide = constraints.maxWidth >= 520;
-                final revBlock = _PrimaryFinancialBlock(
-                  title: 'Gross Revenue',
-                  value: CurrencyFormatter.formatCompactIdr(
-                    snapshot.grossRevenue,
-                  ),
-                  subtitle:
-                      '${snapshot.totalTransactions} transaksi (${owner.selectedPeriod.label})',
-                  badgeText: owner.selectedPeriod.label,
-                  accentColor: palette.primary,
-                  icon: Icons.payments_outlined,
-                );
-                final profitBlock = _PrimaryFinancialBlock(
-                  title: 'Net Profit',
-                  value: CurrencyFormatter.formatCompactIdr(snapshot.netProfit),
-                  subtitle:
-                      'Margin bersih ${snapshot.netMarginPercent.toStringAsFixed(1)}%',
-                  badgeText: 'Lihat P&L',
-                  accentColor: palette.success,
-                  icon: Icons.account_balance_wallet_outlined,
-                  onTap: () => context.go(AppRoutes.pnlReport),
-                );
-
-                if (sideBySide) {
-                  return IntrinsicHeight(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Expanded(child: revBlock),
-                        const SizedBox(width: 10),
-                        Expanded(child: profitBlock),
-                      ],
-                    ),
-                  );
-                }
-                return Column(
-                  children: [
-                    revBlock,
-                    const SizedBox(height: 10),
-                    profitBlock,
-                  ],
-                );
-              },
-            ),
-            const SizedBox(height: 10),
-
-            // Secondary Operational Health Row (overflow-safe intrinsic layout)
+            // 3. 2x2 Mini-KPI Grid
             LayoutBuilder(
               builder: (context, constraints) {
                 final twoCols = constraints.maxWidth >= 320;
-                final deliveriesCard = _OperationalStatCard(
-                  title: 'Active Deliveries',
+                final revCard = MetricMiniCard(
+                  label: 'Gross Revenue',
+                  value: CurrencyFormatter.formatCompactIdr(
+                    snapshot.grossRevenue,
+                  ),
+                  subtitle: '${snapshot.totalTransactions} transaksi',
+                  badgeText: owner.selectedPeriod.label,
+                  icon: Icons.payments_rounded,
+                  iconColor: palette.primary,
+                  iconBackgroundColor: palette.primarySoft,
+                );
+                final profitCard = MetricMiniCard(
+                  label: 'Net Profit',
+                  value: CurrencyFormatter.formatCompactIdr(snapshot.netProfit),
+                  subtitle:
+                      'Margin ${snapshot.netMarginPercent.toStringAsFixed(1)}%',
+                  badgeText: 'P&L',
+                  icon: Icons.account_balance_wallet_rounded,
+                  iconColor: palette.successIcon,
+                  iconBackgroundColor: palette.successBg,
+                  badgeColor: palette.success,
+                  badgeBackgroundColor: palette.successBg,
+                  onTap: () => ErpNavPaths.go(context, AppRoutes.pnlReport),
+                );
+                final deliveriesCard = MetricMiniCard(
+                  label: 'Active Deliveries',
                   value: '${snapshot.activeDeliveries} Armada',
                   subtitle:
                       '${snapshot.pendingDeliveries} Pending • ${snapshot.inTransitDeliveries} Transit',
                   badgeText: '${snapshot.deliveredCount} Selesai',
-                  accentColor: palette.info,
-                  icon: Icons.local_shipping_outlined,
-                  onTap: () => context.go(AppRoutes.deliveryDispatch),
+                  icon: Icons.local_shipping_rounded,
+                  iconColor: palette.infoIcon,
+                  iconBackgroundColor: palette.infoBg,
+                  badgeColor: palette.info,
+                  badgeBackgroundColor: palette.infoBg,
+                  onTap: () =>
+                      ErpNavPaths.go(context, AppRoutes.deliveryDispatch),
                 );
-                final stockCard = _OperationalStatCard(
-                  title: 'Low-Stock Alerts',
+                final stockCard = MetricMiniCard(
+                  label: 'Low-Stock Alerts',
                   value: '${snapshot.lowStockProducts.length} SKU',
                   subtitle: snapshot.lowStockProducts.isEmpty
-                      ? 'Seluruh stok di atas minimum'
-                      : 'Perlu pengajuan PO segera',
+                      ? 'Stok di atas minimum'
+                      : 'Perlu pengajuan PO',
                   badgeText: snapshot.lowStockProducts.isEmpty
-                      ? 'Stok Aman'
+                      ? 'Aman'
                       : 'Kritis',
-                  accentColor: snapshot.lowStockProducts.isEmpty
+                  icon: Icons.warning_amber_rounded,
+                  iconColor: snapshot.lowStockProducts.isEmpty
+                      ? palette.successIcon
+                      : palette.dangerIcon,
+                  iconBackgroundColor: snapshot.lowStockProducts.isEmpty
+                      ? palette.successBg
+                      : palette.dangerBg,
+                  badgeColor: snapshot.lowStockProducts.isEmpty
                       ? palette.success
                       : palette.danger,
-                  icon: Icons.warning_amber_rounded,
-                  onTap: () => context.go(AppRoutes.stockOpname),
+                  badgeBackgroundColor: snapshot.lowStockProducts.isEmpty
+                      ? palette.successBg
+                      : palette.dangerBg,
+                  onTap: () => ErpNavPaths.go(context, AppRoutes.stockOpname),
                 );
 
                 if (!twoCols) {
                   return Column(
                     children: [
+                      revCard,
+                      const SizedBox(height: 10),
+                      profitCard,
+                      const SizedBox(height: 10),
                       deliveriesCard,
                       const SizedBox(height: 10),
                       stockCard,
                     ],
                   );
                 }
-                return IntrinsicHeight(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(child: deliveriesCard),
-                      const SizedBox(width: 10),
-                      Expanded(child: stockCard),
-                    ],
-                  ),
+
+                return Column(
+                  children: [
+                    IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(child: revCard),
+                          const SizedBox(width: 12),
+                          Expanded(child: profitCard),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(child: deliveriesCard),
+                          const SizedBox(width: 12),
+                          Expanded(child: stockCard),
+                        ],
+                      ),
+                    ),
+                  ],
                 );
               },
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
 
-            // Low-Stock Alerts Section
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: palette.surface,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: palette.border),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.inventory_2_outlined,
-                              color: snapshot.lowStockProducts.isEmpty
-                                  ? palette.success
-                                  : palette.danger,
-                              size: 19,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                'Peringatan Stok Menipis',
-                                style: TextStyle(
-                                  fontSize: 14.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: palette.textPrimary,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: () => context.go(AppRoutes.stockOpname),
-                        child: const Text('Stock Opname'),
-                      ),
-                    ],
-                  ),
-                  if (snapshot.lowStockProducts.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      child: Text(
-                        'Semua material bangunan berada di atas batas minimum.',
-                        style: TextStyle(color: palette.textSecondary),
-                      ),
-                    )
-                  else ...[
-                    for (
-                      var i = 0;
-                      i < snapshot.lowStockProducts.length;
-                      i++
-                    ) ...[
-                      const Divider(height: 16),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  snapshot.lowStockProducts[i].name,
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 13.5,
-                                    color: palette.textPrimary,
-                                  ),
-                                ),
-                                Text(
-                                  'SKU: ${snapshot.lowStockProducts[i].sku} • Min: ${snapshot.lowStockProducts[i].baseUnit.formatQuantity(snapshot.lowStockProducts[i].minStockThreshold)}',
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    color: palette.textSecondary,
-                                    fontFeatures: const [
-                                      FontFeature.tabularFigures(),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          ErpStatusBadge(
-                            label:
-                                'Sisa ${snapshot.lowStockProducts[i].baseUnit.formatQuantity(snapshot.lowStockProducts[i].stockQuantity)}',
-                            color: palette.danger,
-                            backgroundColor: palette.dangerSoft,
-                          ),
-                        ],
-                      ),
-                    ],
-                  ],
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-
-            // Revenue vs Expense Bar Chart + Payment Mix Section
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: palette.surface,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: palette.border),
-              ),
+            // 4. Smooth Indigo Trend Chart + Payment Mix Donut Chart
+            AppSurfaceCard(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     'Perbandingan Omzet vs Beban Harian',
                     style: TextStyle(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w700,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
                       color: palette.textPrimary,
                     ),
                   ),
@@ -434,314 +337,123 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
                     ],
                   ),
                   const SizedBox(height: 14),
-                  _RevenueComparisonBars(points: snapshot.revenueTrend),
-                  const Divider(height: 24),
-                  Text(
-                    'Komposisi Metode Pembayaran',
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w700,
-                      color: palette.textPrimary,
-                    ),
+                  SmoothTrendAreaChart(
+                    labels: snapshot.revenueTrend
+                        .map((p) => p.label)
+                        .toList(growable: false),
+                    primarySeries: snapshot.revenueTrend
+                        .map((p) => p.revenue)
+                        .toList(growable: false),
+                    secondarySeries: snapshot.revenueTrend
+                        .map((p) => p.expense)
+                        .toList(growable: false),
                   ),
-                  const SizedBox(height: 10),
-                  ...snapshot.paymentBreakdown.map(
-                    (share) => Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  share.method.label,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: palette.textPrimary,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                '${share.percentage.toInt()}% (${CurrencyFormatter.formatCompactIdr(share.amount)})',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                  color: palette.textSecondary,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 4),
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(4),
-                            child: LinearProgressIndicator(
-                              value: share.percentage / 100,
-                              minHeight: 7,
-                              backgroundColor: palette.surfaceMuted,
-                              color: palette.primary,
+                  if (snapshot.paymentBreakdown.isNotEmpty) ...[
+                    const Divider(height: 26),
+                    Text(
+                      'Komposisi Metode Pembayaran',
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w600,
+                        color: palette.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    DonutCompositionChart(
+                      centerLabel: '${snapshot.totalTransactions} Tx',
+                      segments: [
+                        for (
+                          var i = 0;
+                          i < snapshot.paymentBreakdown.length;
+                          i++
+                        )
+                          DonutChartSegment(
+                            label: snapshot.paymentBreakdown[i].method.label,
+                            value: snapshot.paymentBreakdown[i].amount > 0
+                                ? snapshot.paymentBreakdown[i].amount
+                                : snapshot.paymentBreakdown[i].percentage,
+                            formattedValue: CurrencyFormatter.formatCompactIdr(
+                              snapshot.paymentBreakdown[i].amount,
                             ),
+                            color: paymentColors[i % paymentColors.length],
                           ),
-                        ],
-                      ),
+                      ],
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
 
-            // Operational Division Shortcuts
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: palette.surface,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: palette.border),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Akses Cepat Divisi Toko',
+            // 5. Today's Operational Alerts & Tasks List
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Text(
+                    'Peringatan Stok & Tugas Hari Ini',
                     style: TextStyle(
-                      fontSize: 14,
+                      fontSize: 15,
                       fontWeight: FontWeight.w700,
                       color: palette.textPrimary,
                     ),
                   ),
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      ActionChip(
-                        avatar: Icon(
-                          Icons.point_of_sale_rounded,
-                          size: 16,
-                          color: palette.primary,
-                        ),
-                        label: const Text('POS Kasir'),
-                        onPressed: () => context.go(AppRoutes.posCheckout),
-                      ),
-                      ActionChip(
-                        avatar: Icon(
-                          Icons.add_card_rounded,
-                          size: 16,
-                          color: palette.primary,
-                        ),
-                        label: const Text('Catat Biaya'),
-                        onPressed: () => context.go(AppRoutes.expenseForm),
-                      ),
-                      ActionChip(
-                        avatar: Icon(
-                          Icons.payments_rounded,
-                          size: 16,
-                          color: palette.primary,
-                        ),
-                        label: const Text('Payroll Staff'),
-                        onPressed: () => context.go(AppRoutes.payroll),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+                ),
+                TextButton(
+                  onPressed: () =>
+                      ErpNavPaths.go(context, AppRoutes.stockOpname),
+                  child: const Text('Stock Opname'),
+                ),
+              ],
             ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _PrimaryFinancialBlock extends StatelessWidget {
-  const _PrimaryFinancialBlock({
-    required this.title,
-    required this.value,
-    required this.subtitle,
-    required this.badgeText,
-    required this.accentColor,
-    required this.icon,
-    this.onTap,
-  });
-
-  final String title;
-  final String value;
-  final String subtitle;
-  final String badgeText;
-  final Color accentColor;
-  final IconData icon;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = AppColors.of(context);
-    return Material(
-      color: palette.surface,
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: accentColor.withValues(alpha: 0.4),
-              width: 1.2,
-            ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(icon, color: accentColor, size: 19),
-                      const SizedBox(width: 6),
-                      Text(
-                        title,
+            const SizedBox(height: 8),
+            if (snapshot.lowStockProducts.isEmpty)
+              AppSurfaceCard(
+                child: Row(
+                  children: [
+                    Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        color: palette.successBg,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(
+                        Icons.check_circle_rounded,
+                        size: 20,
+                        color: palette.successIcon,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        'Semua material bangunan berada di atas batas minimum.',
                         style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
+                          fontSize: 13,
                           color: palette.textSecondary,
                         ),
                       ),
-                    ],
-                  ),
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: ErpStatusBadge(
-                      label: badgeText,
-                      color: accentColor,
                     ),
+                  ],
+                ),
+              )
+            else
+              for (final item in snapshot.lowStockProducts)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: ActivityTaskCard(
+                    icon: Icons.warning_amber_rounded,
+                    title: item.name,
+                    subtitle:
+                        'SKU: ${item.sku} • Min: ${item.baseUnit.formatQuantity(item.minStockThreshold)}',
+                    statusLabel:
+                        'Sisa ${item.baseUnit.formatQuantity(item.stockQuantity)}',
+                    statusColor: palette.danger,
+                    statusBackgroundColor: palette.dangerBg,
+                    onTap: () => ErpNavPaths.go(context, AppRoutes.stockOpname),
                   ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Text(
-                value,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 23,
-                  fontWeight: FontWeight.w800,
-                  color: palette.textPrimary,
-                  letterSpacing: -0.4,
-                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                subtitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: palette.textSecondary,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _OperationalStatCard extends StatelessWidget {
-  const _OperationalStatCard({
-    required this.title,
-    required this.subtitle,
-    required this.value,
-    required this.badgeText,
-    required this.accentColor,
-    required this.icon,
-    this.onTap,
-  });
-
-  final String title;
-  final String subtitle;
-  final String value;
-  final String badgeText;
-  final Color accentColor;
-  final IconData icon;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = AppColors.of(context);
-    return Material(
-      color: palette.surface,
-      borderRadius: BorderRadius.circular(10),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(10),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: palette.border),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Icon(icon, color: accentColor, size: 19),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: ErpStatusBadge(
-                      label: badgeText,
-                      color: accentColor,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Text(
-                title,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: palette.textSecondary,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                value,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                  color: palette.textPrimary,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                subtitle,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 11.5, color: palette.textMuted),
-              ),
-            ],
-          ),
+          ],
         ),
       ),
     );
@@ -763,10 +475,7 @@ class _ChartLegendDot extends StatelessWidget {
         Container(
           width: 10,
           height: 10,
-          decoration: BoxDecoration(
-            color: color,
-            borderRadius: BorderRadius.circular(2),
-          ),
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
         ),
         const SizedBox(width: 6),
         Text(
@@ -778,83 +487,6 @@ class _ChartLegendDot extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _RevenueComparisonBars extends StatelessWidget {
-  const _RevenueComparisonBars({required this.points});
-
-  final List<RevenueTrendPoint> points;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = AppColors.of(context);
-    if (points.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 16),
-        child: Text(
-          'Belum ada data tren omzet pada periode ini.',
-          style: TextStyle(fontSize: 12.5, color: palette.textSecondary),
-        ),
-      );
-    }
-    final maxRevenue = points.fold<double>(
-      1,
-      (max, p) => p.revenue > max ? p.revenue : max,
-    );
-
-    return SizedBox(
-      height: 132,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: points.map((point) {
-          final revHeight = (point.revenue / maxRevenue) * 90;
-          final expHeight = (point.expense / maxRevenue) * 90;
-          return Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Container(
-                      width: 10,
-                      height: revHeight.clamp(8, 90),
-                      decoration: BoxDecoration(
-                        color: palette.primary,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    Container(
-                      width: 10,
-                      height: expHeight.clamp(6, 90),
-                      decoration: BoxDecoration(
-                        color: palette.controlBorder,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  point.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: palette.textSecondary,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ],
-            ),
-          );
-        }).toList(),
-      ),
     );
   }
 }

@@ -8,7 +8,6 @@ import 'package:stelliform_mobile/features/auth/controllers/auth_controller.dart
 /// Initialization screen checking saved JWT credentials before routing the
 /// employee to their RBAC home route or `/login`.
 class SplashScreen extends StatefulWidget {
-  /// Creates a [SplashScreen].
   const SplashScreen({super.key});
 
   @override
@@ -38,6 +37,7 @@ class _SplashScreenState extends State<SplashScreen> {
   @override
   Widget build(BuildContext context) {
     final palette = AppColors.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
       body: SafeArea(
@@ -48,19 +48,16 @@ class _SplashScreenState extends State<SplashScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Container(
-                  width: 60,
-                  height: 60,
+                  width: 68,
+                  height: 68,
                   decoration: BoxDecoration(
-                    color: palette.primarySoft,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: palette.primary.withValues(alpha: 0.35),
-                    ),
+                    color: isDark ? palette.primarySoft : AppColors.indigoSoft,
+                    borderRadius: BorderRadius.circular(20),
                   ),
                   child: Icon(
-                    Icons.construction_rounded,
+                    Icons.layers_rounded,
                     color: palette.primary,
-                    size: 30,
+                    size: 34,
                   ),
                 ),
                 const SizedBox(height: 18),
@@ -68,10 +65,10 @@ class _SplashScreenState extends State<SplashScreen> {
                   'Dobrak Mandiri ERP',
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    fontSize: 20,
+                    fontSize: 21,
                     fontWeight: FontWeight.w800,
                     color: palette.textPrimary,
-                    letterSpacing: -0.3,
+                    letterSpacing: -0.35,
                   ),
                 ),
                 const SizedBox(height: 6),

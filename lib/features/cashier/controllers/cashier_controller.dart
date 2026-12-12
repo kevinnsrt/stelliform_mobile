@@ -3,6 +3,10 @@ import 'package:stelliform_mobile/core/network/api_client.dart';
 import 'package:stelliform_mobile/features/cashier/data/cashier_models.dart';
 import 'package:stelliform_mobile/features/cashier/data/cashier_repository.dart';
 import 'package:stelliform_mobile/features/cashier/data/models/transaction_model.dart';
+import 'package:stelliform_mobile/features/cashier/utils/whatsapp_receipt_helper.dart';
+
+/// Customer selection modes during POS checkout.
+enum CustomerSelectionMode { registered, createNew }
 
 /// POS state controller managing catalog loading/filtering, multi-unit cart items,
 /// fulfillment mode, payment selection, and checkout execution.
@@ -27,7 +31,12 @@ class CashierController extends ChangeNotifier {
   String _selectedBank = 'BCA';
   int _tempoDays = 30;
 
-  String _customerName = 'Pelanggan Umum';
+  CustomerSelectionMode _customerMode = CustomerSelectionMode.registered;
+  CustomerOption? _selectedCustomer;
+  List<CustomerOption> _customers = const [];
+  bool _isCustomersLoading = false;
+
+  String _customerName = '';
   String _customerPhone = '';
   String _deliveryAddress = '';
 
@@ -74,6 +83,20 @@ class CashierController extends ChangeNotifier {
 
   /// Credit term duration in days for Tempo payments.
   int get tempoDays => _tempoDays;
+
+  /// Active customer selection mode during checkout.
+  CustomerSelectionMode get customerMode => _customerMode;
+
+  /// Currently selected registered customer, when [customerMode] is `registered`.
+  CustomerOption? get selectedCustomer => _selectedCustomer;
+
+  /// Cached or remotely fetched registered customers.
+  List<CustomerOption> get customers => List.unmodifiable(
+    _customers.isNotEmpty ? _customers : _repository.getCustomers(),
+  );
+
+  /// Whether registered customer list is currently loading.
+  bool get isCustomersLoading => _isCustomersLoading;
 
   /// Customer name for receipt or delivery tracking.
   String get customerName => _customerName;
@@ -256,6 +279,11 @@ class CashierController extends ChangeNotifier {
     try {
       await _repository.fetchProducts();
       _remoteCategories = await _repository.fetchCategories();
+      try {
+        _customers = await _repository.fetchCustomers();
+      } catch (_) {
+        // Keep cached customers if /kasir/pelanggan is temporarily unavailable.
+      }
     } on ApiException catch (error) {
       _lastException = error;
       _errorMessage = error.detailedMessage;
@@ -396,13 +424,6 @@ class CashierController extends ChangeNotifier {
   /// Switches between Direct Pickup and Delivery Service.
   void setFulfillmentType(FulfillmentType type) {
     _fulfillmentType = type;
-    if (type == FulfillmentType.deliveryService &&
-        _customerName == 'Pelanggan Umum') {
-      _customerName = '';
-    } else if (type == FulfillmentType.directPickup &&
-        _customerName.trim().isEmpty) {
-      _customerName = 'Pelanggan Umum';
-    }
     _errorMessage = null;
     notifyListeners();
   }
@@ -442,6 +463,46 @@ class CashierController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Loads registered customers from `GET /api/v1/kasir/pelanggan`.
+  Future<List<CustomerOption>> loadCustomers({String? search}) async {
+    _isCustomersLoading = true;
+    notifyListeners();
+    try {
+      final list = await _repository.fetchCustomers(search: search);
+      if (search == null || search.trim().isEmpty) {
+        _customers = list;
+      }
+      return list;
+    } catch (_) {
+      return customers;
+    } finally {
+      _isCustomersLoading = false;
+      notifyListeners();
+    }
+  }
+
+  /// Switches customer selection mode during checkout.
+  void setCustomerMode(CustomerSelectionMode mode) {
+    _customerMode = mode;
+    _errorMessage = null;
+    if (mode == CustomerSelectionMode.createNew) {
+      _selectedCustomer = null;
+      _customerName = '';
+    }
+    notifyListeners();
+  }
+
+  /// Selects a registered [customer] and pre-fills contact & delivery address.
+  void selectRegisteredCustomer(CustomerOption customer) {
+    _customerMode = CustomerSelectionMode.registered;
+    _selectedCustomer = customer;
+    _customerName = customer.name;
+    _customerPhone = customer.phone ?? '';
+    _deliveryAddress = customer.address ?? '';
+    _errorMessage = null;
+    notifyListeners();
+  }
+
   /// Updates customer contact and shipping details.
   void updateCustomerDetails({String? name, String? phone, String? address}) {
     if (name != null) _customerName = name;
@@ -461,22 +522,30 @@ class CashierController extends ChangeNotifier {
       return null;
     }
 
+    if (_customerMode == CustomerSelectionMode.registered &&
+        _selectedCustomer == null) {
+      _errorMessage =
+          'Pilih pelanggan terdaftar atau buat pelanggan baru sebelum checkout.';
+      notifyListeners();
+      return null;
+    }
+
     final cleanCustomer = _customerName.trim();
-    if (requiresDelivery) {
+    if (_customerMode == CustomerSelectionMode.createNew) {
       if (cleanCustomer.isEmpty) {
-        _errorMessage = 'Nama penerima wajib diisi untuk layanan pengiriman.';
+        _errorMessage = 'Nama pelanggan baru wajib diisi.';
         notifyListeners();
         return null;
       }
-      if (_deliveryAddress.trim().isEmpty) {
-        _errorMessage = 'Alamat pengiriman wajib diisi.';
+      if (_customerPhone.trim().isEmpty) {
+        _errorMessage = 'Nomor HP / WhatsApp wajib diisi untuk pelanggan baru.';
         notifyListeners();
         return null;
       }
     }
 
-    if (_paymentMethod == PaymentMethod.tempo && cleanCustomer.isEmpty) {
-      _errorMessage = 'Nama pelanggan/kontraktor wajib diisi untuk Tempo.';
+    if (requiresDelivery && _deliveryAddress.trim().isEmpty) {
+      _errorMessage = 'Alamat pengiriman wajib diisi.';
       notifyListeners();
       return null;
     }
@@ -506,6 +575,22 @@ class CashierController extends ChangeNotifier {
         PaymentMethod.transfer || PaymentMethod.qris => grandTotal,
       };
 
+      int? resolvedCustomerId = _selectedCustomer?.id;
+      if (_customerMode == CustomerSelectionMode.createNew) {
+        final createdCustomer = await _repository.createCustomer(
+          name: cleanCustomer,
+          phone: _customerPhone,
+          address: _deliveryAddress,
+        );
+        resolvedCustomerId = createdCustomer.id;
+        _selectedCustomer = createdCustomer;
+        _customers = _repository.getCustomers();
+      }
+
+      final normalizedPhone =
+          WhatsAppReceiptHelper.normalizeIndonesianPhone(_customerPhone) ??
+          (_customerPhone.trim().isEmpty ? null : _customerPhone.trim());
+
       var draftReceipt = TransactionReceipt(
         invoiceNumber: invoiceNo,
         createdAt: now,
@@ -520,10 +605,9 @@ class CashierController extends ChangeNotifier {
         amountPaid: effectivePaid,
         changeAmount: cashChange,
         fulfillmentType: _fulfillmentType,
+        customerId: resolvedCustomerId,
         customerName: cleanCustomer.isEmpty ? 'Pelanggan Umum' : cleanCustomer,
-        customerPhone: _customerPhone.trim().isEmpty
-            ? null
-            : _customerPhone.trim(),
+        customerPhone: normalizedPhone,
         deliveryAddress: requiresDelivery ? _deliveryAddress.trim() : null,
         bankName: _paymentMethod == PaymentMethod.transfer
             ? _selectedBank
@@ -571,7 +655,9 @@ class CashierController extends ChangeNotifier {
 
       _cart.clear();
       _cashTendered = 0;
-      _customerName = 'Pelanggan Umum';
+      _customerMode = CustomerSelectionMode.registered;
+      _selectedCustomer = null;
+      _customerName = '';
       _customerPhone = '';
       _deliveryAddress = '';
       _fulfillmentType = FulfillmentType.directPickup;

@@ -4,10 +4,14 @@ import 'package:provider/provider.dart';
 import 'package:stelliform_mobile/app/config/app_colors.dart';
 import 'package:stelliform_mobile/app/config/theme_controller.dart';
 import 'package:stelliform_mobile/core/widgets/app_footer.dart';
+import 'package:stelliform_mobile/core/widgets/app_surface_card.dart';
 import 'package:stelliform_mobile/core/widgets/custom_button.dart';
+import 'package:stelliform_mobile/core/widgets/role_dashboard_widgets.dart';
 import 'package:stelliform_mobile/features/auth/controllers/auth_controller.dart';
 import 'package:stelliform_mobile/features/auth/data/auth_models.dart';
 import 'package:stelliform_mobile/features/auth/presentation/screens/login_screen.dart';
+import 'package:stelliform_mobile/features/auth/presentation/screens/profile_screen.dart';
+import 'package:stelliform_mobile/features/auth/presentation/screens/role_beranda_screen.dart';
 import 'package:stelliform_mobile/features/auth/presentation/screens/splash_screen.dart';
 import 'package:stelliform_mobile/features/cashier/data/cashier_models.dart';
 import 'package:stelliform_mobile/features/cashier/presentation/screens/pos_checkout_screen.dart';
@@ -27,12 +31,14 @@ import 'package:stelliform_mobile/features/scm/presentation/screens/delivery_dis
 import 'package:stelliform_mobile/features/scm/presentation/screens/procurement_screen.dart';
 import 'package:stelliform_mobile/features/scm/presentation/screens/stock_opname_screen.dart';
 
-/// Canonical route paths across Dobrak Mandiri ERP.
+/// Canonical route paths across Dobrak Mandiri / Stelliform ERP.
 abstract final class AppRoutes {
   static const String root = '/';
   static const String splash = '/splash';
   static const String login = '/login';
   static const String unauthorized = '/unauthorized';
+  static const String beranda = '/beranda';
+  static const String profile = '/profile';
 
   // Cashier module
   static const String posCheckout = '/cashier/pos';
@@ -61,7 +67,6 @@ abstract final class AppRoutes {
 
 /// Metadata entry describing an authorized navigation destination for drawer menus.
 class ErpRouteDestination {
-  /// Creates an [ErpRouteDestination].
   const ErpRouteDestination({
     required this.path,
     required this.title,
@@ -69,16 +74,9 @@ class ErpRouteDestination {
     required this.icon,
   });
 
-  /// GoRouter destination path.
   final String path;
-
-  /// Human-readable menu title.
   final String title;
-
-  /// Feature division section label.
   final String groupLabel;
-
-  /// Icon displayed in navigation menus.
   final IconData icon;
 }
 
@@ -170,28 +168,46 @@ abstract final class RbacGuard {
       icon: Icons.payments_rounded,
     ),
     ErpRouteDestination(
+      path: AppRoutes.beranda,
+      title: 'Beranda Operasional',
+      groupLabel: 'Karyawan',
+      icon: Icons.space_dashboard_rounded,
+    ),
+    ErpRouteDestination(
       path: AppRoutes.myPayrollHistory,
       title: 'Slip Gaji Saya',
       groupLabel: 'Karyawan',
       icon: Icons.receipt_rounded,
+    ),
+    ErpRouteDestination(
+      path: AppRoutes.profile,
+      title: 'Profil & Akun',
+      groupLabel: 'Karyawan',
+      icon: Icons.person_rounded,
     ),
   ];
 
   /// Explicit route permissions enforced dynamically per [UserRole].
   static const Map<UserRole, Set<String>> rolePermissions = {
     UserRole.kasir: {
+      AppRoutes.beranda,
+      AppRoutes.profile,
       AppRoutes.posCheckout,
       AppRoutes.receipt,
       AppRoutes.receiptHistory,
       AppRoutes.myPayrollHistory,
     },
     UserRole.staffGudang: {
+      AppRoutes.beranda,
+      AppRoutes.profile,
       AppRoutes.stockOpname,
       AppRoutes.deliveryDispatch,
       AppRoutes.procurement,
       AppRoutes.myPayrollHistory,
     },
     UserRole.finance: {
+      AppRoutes.beranda,
+      AppRoutes.profile,
       AppRoutes.deliveryDispatch,
       AppRoutes.expenseForm,
       AppRoutes.payroll,
@@ -200,6 +216,8 @@ abstract final class RbacGuard {
       AppRoutes.myPayrollHistory,
     },
     UserRole.owner: {
+      AppRoutes.beranda,
+      AppRoutes.profile,
       AppRoutes.ownerDashboard,
       AppRoutes.userManagement,
       AppRoutes.supplierManagement,
@@ -219,21 +237,18 @@ abstract final class RbacGuard {
     },
   };
 
-  /// Returns `true` when [role] is authorized to access [path].
   static bool canAccess(UserRole role, String path) {
     final allowed = rolePermissions[role];
     if (allowed == null) return false;
     return allowed.contains(path);
   }
 
-  /// Returns ordered navigation menu items authorized for [role].
   static List<ErpRouteDestination> accessibleDestinationsFor(UserRole role) {
     return _allDestinations
         .where((dest) => canAccess(role, dest.path))
         .toList(growable: false);
   }
 
-  /// Evaluates authentication and RBAC authorization for incoming [state].
   static String? evaluateRedirect({
     required AuthController authController,
     required GoRouterState state,
@@ -245,7 +260,6 @@ abstract final class RbacGuard {
 
     final isAuthenticated = authController.isAuthenticated;
 
-    // 1. Unauthenticated guard: force redirect to /login.
     if (!isAuthenticated) {
       if (location == AppRoutes.login) return null;
       return AppRoutes.login;
@@ -256,7 +270,6 @@ abstract final class RbacGuard {
       return AppRoutes.login;
     }
 
-    // 2. Authenticated users visiting / or /login go to requested or role home route.
     if (location == AppRoutes.login || location == AppRoutes.root) {
       final requestedFrom = state.uri.queryParameters['from'];
       if (requestedFrom != null && requestedFrom.isNotEmpty) {
@@ -268,12 +281,10 @@ abstract final class RbacGuard {
       return currentUser.role.homeRoute;
     }
 
-    // 3. Always permit rendering the RBAC access-denied view.
     if (location == AppRoutes.unauthorized) {
       return null;
     }
 
-    // 4. Dynamic role-based access check against permission matrix.
     if (!canAccess(currentUser.role, location)) {
       return '${AppRoutes.unauthorized}?attempted=${Uri.encodeComponent(location)}';
     }
@@ -284,7 +295,6 @@ abstract final class RbacGuard {
 
 /// Central [GoRouter] factory wired to [AuthController] RBAC middleware.
 abstract final class AppRouter {
-  /// Builds the application [GoRouter] with dynamic auth and role guards.
   static GoRouter createRouter(
     AuthController authController, {
     GlobalKey<NavigatorState>? navigatorKey,
@@ -310,6 +320,16 @@ abstract final class AppRouter {
           builder: (context, state) => const LoginScreen(),
         ),
         GoRoute(
+          path: AppRoutes.beranda,
+          name: 'beranda',
+          builder: (context, state) => const RoleBerandaScreen(),
+        ),
+        GoRoute(
+          path: AppRoutes.profile,
+          name: 'profile',
+          builder: (context, state) => const ProfileScreen(),
+        ),
+        GoRoute(
           path: AppRoutes.unauthorized,
           name: 'unauthorized',
           builder: (context, state) => UnauthorizedScreen(
@@ -319,7 +339,11 @@ abstract final class AppRouter {
         GoRoute(
           path: AppRoutes.posCheckout,
           name: 'pos_checkout',
-          builder: (context, state) => const PosCheckoutScreen(),
+          builder: (context, state) => PosCheckoutScreen(
+            initialTabIndex: state.uri.queryParameters['tab'] == 'checkout'
+                ? 1
+                : 0,
+          ),
         ),
         GoRoute(
           path: AppRoutes.receipt,
@@ -349,7 +373,6 @@ abstract final class AppRouter {
           name: 'delivery_dispatch',
           builder: (context, state) => const DeliveryDispatchScreen(),
         ),
-
         GoRoute(
           path: AppRoutes.procurement,
           name: 'procurement',
@@ -412,12 +435,10 @@ abstract final class AppRouter {
   }
 }
 
-/// Role-filtered navigation drawer shared across authenticated ERP screens.
+/// Role-filtered navigation drawer with Deep Midnight Navy header.
 class ErpNavigationDrawer extends StatelessWidget {
-  /// Creates an [ErpNavigationDrawer] highlighting [currentPath].
   const ErpNavigationDrawer({required this.currentPath, super.key});
 
-  /// Active route path highlighted in the drawer menu.
   final String currentPath;
 
   @override
@@ -439,92 +460,99 @@ class ErpNavigationDrawer extends StatelessWidget {
     return Drawer(
       child: Column(
         children: [
-          Container(
-            width: double.infinity,
-            padding: EdgeInsets.fromLTRB(
-              18,
-              MediaQuery.paddingOf(context).top + 18,
-              18,
-              16,
-            ),
-            decoration: BoxDecoration(
-              color: palette.surfaceMuted,
-              border: Border(bottom: BorderSide(color: palette.border)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: palette.primarySoft,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: palette.primary.withValues(alpha: 0.35),
+          InkWell(
+            onTap: () {
+              Navigator.of(context).pop();
+              if (currentPath != AppRoutes.profile) {
+                context.go(AppRoutes.profile);
+              }
+            },
+            child: Container(
+              width: double.infinity,
+              padding: EdgeInsets.fromLTRB(
+                18,
+                MediaQuery.paddingOf(context).top + 20,
+                18,
+                18,
+              ),
+              decoration: const BoxDecoration(color: AppColors.executiveNavy),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: AppColors.executiveSlate,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: AppColors.lightPrimary),
+                        ),
+                        child: Center(
+                          child: Text(
+                            buildAvatarInitials(user.name),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 14,
+                            ),
+                          ),
                         ),
                       ),
-                      child: Icon(
-                        user.role.icon,
-                        color: palette.primary,
-                        size: 20,
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              user.name,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 14.5,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              user.email,
+                              style: const TextStyle(
+                                color: Color(0xFFCBD5E1),
+                                fontSize: 12,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.executiveSlate,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      '${user.role.label} • ${user.branchName}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            user.name,
-                            style: TextStyle(
-                              color: palette.textPrimary,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 14.5,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          const SizedBox(height: 1),
-                          Text(
-                            user.email,
-                            style: TextStyle(
-                              color: palette.textSecondary,
-                              fontSize: 12,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
                   ),
-                  decoration: BoxDecoration(
-                    color: palette.surface,
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(color: palette.border),
-                  ),
-                  child: Text(
-                    '${user.role.label} • ${user.branchName}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: palette.textSecondary,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
           Expanded(
@@ -533,14 +561,13 @@ class ErpNavigationDrawer extends StatelessWidget {
               children: [
                 for (final entry in grouped.entries) ...[
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(18, 10, 18, 4),
+                    padding: const EdgeInsets.fromLTRB(18, 12, 18, 4),
                     child: Text(
                       entry.key,
                       style: TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w700,
                         color: palette.textMuted,
-                        letterSpacing: 0.2,
                       ),
                     ),
                   ),
@@ -609,10 +636,7 @@ class ErpNavigationDrawer extends StatelessWidget {
 }
 
 class _DrawerDestinationTile extends StatelessWidget {
-  const _DrawerDestinationTile({
-    required this.item,
-    required this.isSelected,
-  });
+  const _DrawerDestinationTile({required this.item, required this.isSelected});
 
   final ErpRouteDestination item;
   final bool isSelected;
@@ -624,9 +648,9 @@ class _DrawerDestinationTile extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
       child: Material(
         color: isSelected ? palette.primarySoft : Colors.transparent,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(12),
         child: InkWell(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(12),
           onTap: () {
             Navigator.of(context).pop();
             if (!isSelected) {
@@ -635,27 +659,10 @@ class _DrawerDestinationTile extends StatelessWidget {
           },
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 46),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(8),
-                border: isSelected
-                    ? Border.all(
-                        color: palette.primary.withValues(alpha: 0.38),
-                      )
-                    : null,
-              ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               child: Row(
                 children: [
-                  Container(
-                    width: 3,
-                    height: 20,
-                    decoration: BoxDecoration(
-                      color: isSelected ? palette.primary : Colors.transparent,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
                   Icon(
                     item.icon,
                     size: 19,
@@ -690,10 +697,8 @@ class _DrawerDestinationTile extends StatelessWidget {
 
 /// Screen displayed when an authenticated employee lacks RBAC permission for a route.
 class UnauthorizedScreen extends StatelessWidget {
-  /// Creates an [UnauthorizedScreen].
   const UnauthorizedScreen({super.key, this.attemptedPath});
 
-  /// Restricted route path intercepted by [RbacGuard].
   final String? attemptedPath;
 
   @override
@@ -712,13 +717,8 @@ class UnauthorizedScreen extends StatelessWidget {
           padding: const EdgeInsets.all(24),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 420),
-            child: Container(
+            child: AppSurfaceCard(
               padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                color: palette.surface,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: palette.border),
-              ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -805,8 +805,8 @@ class _RouterNotFoundScreen extends StatelessWidget {
               ),
               const SizedBox(height: 16),
               CustomButton(
-                label: 'Kembali ke Beranda',
                 isFullWidth: false,
+                label: 'Kembali',
                 onPressed: () => context.go(role?.homeRoute ?? AppRoutes.login),
               ),
             ],

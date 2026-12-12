@@ -1,19 +1,21 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:stelliform_mobile/app/config/app_colors.dart';
 import 'package:stelliform_mobile/app/config/routes.dart';
 import 'package:stelliform_mobile/app/utils/currency_formatter.dart';
 import 'package:stelliform_mobile/app/utils/date_formatter.dart';
+import 'package:stelliform_mobile/core/widgets/app_search_bar.dart';
+import 'package:stelliform_mobile/core/widgets/app_surface_card.dart';
 import 'package:stelliform_mobile/core/widgets/custom_button.dart';
+import 'package:stelliform_mobile/core/widgets/erp_bottom_nav_bar.dart';
 import 'package:stelliform_mobile/core/widgets/loading_indicator.dart';
+import 'package:stelliform_mobile/core/widgets/status_pill_badge.dart';
 import 'package:stelliform_mobile/features/cashier/controllers/cashier_controller.dart';
 import 'package:stelliform_mobile/features/cashier/data/models/transaction_model.dart';
 import 'package:stelliform_mobile/features/cashier/presentation/screens/receipt_detail_sheet.dart';
 
-/// POS Receipt & Transaction History screen mapping `transaksi` & `detail_transaksi`.
+/// POS Receipt & Transaction History screen with soft search bar and clean white cards.
 class ReceiptListScreen extends StatefulWidget {
-  /// Creates a [ReceiptListScreen].
   const ReceiptListScreen({super.key});
 
   @override
@@ -74,43 +76,36 @@ class _ReceiptListScreenState extends State<ReceiptListScreen> {
           IconButton(
             tooltip: 'Kasir POS',
             icon: const Icon(Icons.point_of_sale_rounded),
-            onPressed: () => context.go(AppRoutes.posCheckout),
+            onPressed: () => ErpNavPaths.go(context, AppRoutes.posCheckout),
           ),
         ],
       ),
       drawer: const ErpNavigationDrawer(currentPath: AppRoutes.receiptHistory),
+      bottomNavigationBar: const ErpBottomNavBar(
+        currentPath: AppRoutes.receiptHistory,
+      ),
       body: SafeArea(
         child: Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-              child: TextField(
-                key: const ValueKey('receipt_search_field'),
+            Container(
+              color: palette.surface,
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+              child: AppSearchBar(
+                fieldKey: const ValueKey('receipt_search_field'),
                 controller: _searchController,
+                hintText: 'Cari nomor struk, pelanggan, atau kasir...',
                 onChanged: cashier.setHistorySearchQuery,
-                textInputAction: TextInputAction.search,
-                decoration: InputDecoration(
-                  hintText: 'Cari nomor struk, pelanggan, atau kasir...',
-                  prefixIcon: Icon(
-                    Icons.search_rounded,
-                    color: palette.textSecondary,
-                  ),
-                  suffixIcon: cashier.historySearchQuery.isNotEmpty
-                      ? IconButton(
-                          tooltip: 'Hapus pencarian',
-                          icon: const Icon(Icons.close_rounded, size: 18),
-                          onPressed: () {
-                            _searchController.clear();
-                            cashier.setHistorySearchQuery('');
-                          },
-                        )
-                      : null,
-                ),
+                onClear: cashier.historySearchQuery.isNotEmpty
+                    ? () {
+                        _searchController.clear();
+                        cashier.setHistorySearchQuery('');
+                      }
+                    : null,
               ),
             ),
             if (cashier.errorMessage != null && !cashier.isHistoryLoading)
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
                 child: ApiErrorBanner(
                   message: cashier.errorMessage!,
                   onRetry: () => cashier.fetchTransactionHistory(),
@@ -167,12 +162,12 @@ class _ReceiptListScreenState extends State<ReceiptListScreen> {
       onRefresh: () => cashier.fetchTransactionHistory(),
       child: ListView.builder(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
         itemCount: transactions.length,
         itemBuilder: (context, index) {
           final tx = transactions[index];
           return Padding(
-            padding: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.only(bottom: 12),
             child: _TransactionHistoryCard(
               transaction: tx,
               onTap: () => _openReceiptDetail(context, tx),
@@ -198,122 +193,104 @@ class _TransactionHistoryCard extends StatelessWidget {
     final palette = AppColors.of(context);
     final (Color badgeBg, Color badgeFg) = switch (transaction.jenisPembayaran
         .toUpperCase()) {
-      'TUNAI' => (palette.successSoft, palette.success),
-      'QRIS' => (palette.infoSoft, palette.info),
+      'TUNAI' => (palette.successBg, palette.success),
+      'QRIS' => (palette.infoBg, palette.info),
       'TRANSFER' => (palette.primarySoft, palette.primary),
-      'TEMPO' => (palette.warningSoft, palette.warning),
-      _ => (palette.surfaceMuted, palette.textSecondary),
+      'TEMPO' => (palette.warningBg, palette.warning),
+      _ => (palette.pillInactiveFill, palette.textSecondary),
     };
 
-    return Card(
-      margin: EdgeInsets.zero,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    return AppSurfaceCard(
+      onTap: onTap,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              // Row 1: nomor_struk (Bold) + Badge jenis_pembayaran
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: palette.primarySoft,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(
+                  Icons.receipt_long_rounded,
+                  size: 19,
+                  color: palette.primary,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
                       transaction.nomorStruk,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w700,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
                         color: palette.textPrimary,
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  ErpStatusBadge(
-                    label: transaction.jenisPembayaran,
-                    color: badgeFg,
-                    backgroundColor: badgeBg,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              // Row 2: tanggal_transaksi + Pelanggan / Kasir
-              Row(
-                children: [
-                  Icon(
-                    Icons.schedule_rounded,
-                    size: 13.5,
-                    color: palette.textMuted,
-                  ),
-                  const SizedBox(width: 5),
-                  Expanded(
-                    child: Text(
+                    const SizedBox(height: 2),
+                    Text(
                       '${DateFormatter.formatDateTime(transaction.tanggalTransaksi)} • ${transaction.namaPelanggan} (${transaction.namaKasir})',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 12.5,
+                        fontSize: 12,
                         color: palette.textSecondary,
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-              const SizedBox(height: 10),
-              Divider(height: 1, color: palette.border),
-              const SizedBox(height: 10),
-              // Row 3: total_pembayaran (Emerald Green) + Total item count
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      CurrencyFormatter.formatIdr(transaction.totalPembayaran),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 15.5,
-                        fontWeight: FontWeight.w800,
-                        color: palette.primary,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: palette.surfaceMuted,
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(color: palette.border),
-                    ),
-                    child: Text(
-                      '${transaction.totalItemCount} item',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w600,
-                        color: palette.textSecondary,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  Icon(
-                    Icons.chevron_right_rounded,
-                    size: 18,
-                    color: palette.textMuted,
-                  ),
-                ],
+              const SizedBox(width: 8),
+              Flexible(
+                child: StatusPillBadge(
+                  label: transaction.jenisPembayaran,
+                  color: badgeFg,
+                  backgroundColor: badgeBg,
+                ),
               ),
             ],
           ),
-        ),
+          const SizedBox(height: 12),
+          Divider(height: 1, color: palette.border),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  CurrencyFormatter.formatIdr(transaction.totalPembayaran),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: palette.primary,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              StatusPillBadge(
+                label: '${transaction.totalItemCount} item',
+                color: palette.textSecondary,
+                backgroundColor: palette.pillInactiveFill,
+              ),
+              const SizedBox(width: 4),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 19,
+                color: palette.textMuted,
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

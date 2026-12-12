@@ -300,7 +300,7 @@ class AuthRepository {
 
     if (matchIndex == -1 || _accounts[matchIndex].password != password) {
       throw const ApiException(
-        'Email atau kata sandi tidak sesuai.',
+        'Terdapat kesalahan pada data yang Anda masukkan.',
         statusCode: 401,
         errorCode: 'INVALID_CREDENTIALS',
       );
