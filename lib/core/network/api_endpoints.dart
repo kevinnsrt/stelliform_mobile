@@ -75,6 +75,10 @@ abstract final class ApiEndpoints {
   static String procurementRemaining(int id) => '/gudang/pengadaan/$id/sisa';
   static String procurementReceive(int id) =>
       '/gudang/pengadaan/$id/penerimaan';
+  static String procurementReceiveDirect(int id) =>
+      '/gudang/pengadaan/$id/terima';
+  static String financeProcurementFollowUp(int id) =>
+      '/finance/pengadaan/$id/tindak-lanjut';
   static const String procurementReceipts = '/gudang/penerimaan';
   static String postProcurementReceipt(int receiptId) =>
       '/gudang/penerimaan/$receiptId/posting';

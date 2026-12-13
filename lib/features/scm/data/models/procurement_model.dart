@@ -98,6 +98,7 @@ enum ProcurementStatus {
   diajukan,
   verifikasiFinance,
   disetujui,
+  diterimaSebagian,
   ditolak,
   selesaiDiterima;
 
@@ -106,6 +107,7 @@ enum ProcurementStatus {
     ProcurementStatus.diajukan => 'Diajukan',
     ProcurementStatus.verifikasiFinance => 'Verifikasi Finance',
     ProcurementStatus.disetujui => 'Disetujui',
+    ProcurementStatus.diterimaSebagian => 'Diterima Sebagian',
     ProcurementStatus.ditolak => 'Ditolak',
     ProcurementStatus.selesaiDiterima => 'Selesai Diterima',
   };
@@ -115,6 +117,8 @@ enum ProcurementStatus {
     ProcurementStatus.diajukan => 'Menunggu Verifikasi Finance',
     ProcurementStatus.verifikasiFinance => 'Menunggu Approval Owner',
     ProcurementStatus.disetujui => 'Siap Penerimaan Barang (Goods Receipt)',
+    ProcurementStatus.diterimaSebagian =>
+      'Diterima Sebagian — Menunggu Susulan Supplier',
     ProcurementStatus.ditolak => 'Pengajuan PO Ditolak',
     ProcurementStatus.selesaiDiterima => 'Barang Sudah Masuk Stok Gudang',
   };
@@ -124,6 +128,7 @@ enum ProcurementStatus {
     ProcurementStatus.diajukan => 'DIAJUKAN',
     ProcurementStatus.verifikasiFinance => 'VERIFIKASI_FINANCE',
     ProcurementStatus.disetujui => 'DISETUJUI',
+    ProcurementStatus.diterimaSebagian => 'DITERIMA_SEBAGIAN',
     ProcurementStatus.ditolak => 'DITOLAK',
     ProcurementStatus.selesaiDiterima => 'SELESAI',
   };
@@ -136,6 +141,7 @@ enum ProcurementStatus {
     ProcurementStatus.diajukan => palette.info,
     ProcurementStatus.verifikasiFinance => palette.warning,
     ProcurementStatus.disetujui => palette.success,
+    ProcurementStatus.diterimaSebagian => palette.warning,
     ProcurementStatus.ditolak => palette.danger,
     ProcurementStatus.selesaiDiterima => palette.primary,
   };
@@ -148,6 +154,7 @@ enum ProcurementStatus {
     ProcurementStatus.diajukan => palette.infoSoft,
     ProcurementStatus.verifikasiFinance => palette.warningSoft,
     ProcurementStatus.disetujui => palette.successSoft,
+    ProcurementStatus.diterimaSebagian => palette.warningSoft,
     ProcurementStatus.ditolak => palette.dangerSoft,
     ProcurementStatus.selesaiDiterima => palette.primarySoft,
   };
@@ -169,6 +176,9 @@ enum ProcurementStatus {
       case 'APPROVED':
       case 'SETUJU':
         return ProcurementStatus.disetujui;
+      case 'DITERIMA_SEBAGIAN':
+      case 'PARTIAL':
+        return ProcurementStatus.diterimaSebagian;
       case 'DITOLAK':
       case 'REJECTED':
       case 'TOLAK':
@@ -211,6 +221,8 @@ class ProcurementItemModel {
     required this.perkiraanHarga,
     this.idItem,
     this.jumlahDiterima = 0,
+    this.sisaBelumDiterima,
+    this.catatanPenerimaan,
     this.subtotalOverride,
   });
 
@@ -238,6 +250,12 @@ class ProcurementItemModel {
   /// Estimated unit purchase price in IDR (`perkiraan_harga` / `harga_satuan` / `harga`).
   final double perkiraanHarga;
 
+  /// Explicit remaining quantity from backend (`sisa_belum_diterima`), if provided.
+  final double? sisaBelumDiterima;
+
+  /// Warehouse shortage/damage note recorded during partial receipt (`catatan_penerimaan`).
+  final String? catatanPenerimaan;
+
   /// Optional explicit backend subtotal when unit price is omitted.
   final double? subtotalOverride;
 
@@ -250,6 +268,7 @@ class ProcurementItemModel {
 
   /// Remaining unreceived quantity.
   double get sisaDiterima =>
+      sisaBelumDiterima ??
       (jumlahDiminta - jumlahDiterima).clamp(0, double.infinity);
 
   /// Formats [jumlahDiminta] concisely with unit.
@@ -317,6 +336,11 @@ class ProcurementItemModel {
             json['total_diterima'] ??
             json['sudah_diterima'],
       ),
+      sisaBelumDiterima:
+          (json['sisa_belum_diterima'] ?? json['sisa']) != null
+          ? _parseDouble(json['sisa_belum_diterima'] ?? json['sisa'])
+          : null,
+      catatanPenerimaan: json['catatan_penerimaan']?.toString(),
       perkiraanHarga: unitPrice,
       subtotalOverride: rawSubtotal > 0 ? rawSubtotal : null,
     );
@@ -335,9 +359,11 @@ class ProcurementItemModel {
     };
   }
 
-  /// Returns a copy with updated received quantity or unit price.
+  /// Returns a copy with updated received quantity, note, or unit price.
   ProcurementItemModel copyWith({
     double? jumlahDiterima,
+    double? sisaBelumDiterima,
+    String? catatanPenerimaan,
     double? perkiraanHarga,
   }) {
     return ProcurementItemModel(
@@ -348,6 +374,8 @@ class ProcurementItemModel {
       satuan: satuan,
       jumlahDiminta: jumlahDiminta,
       jumlahDiterima: jumlahDiterima ?? this.jumlahDiterima,
+      sisaBelumDiterima: sisaBelumDiterima ?? this.sisaBelumDiterima,
+      catatanPenerimaan: catatanPenerimaan ?? this.catatanPenerimaan,
       perkiraanHarga: perkiraanHarga ?? this.perkiraanHarga,
       subtotalOverride: subtotalOverride,
     );
@@ -374,6 +402,8 @@ class ProcurementOrderModel {
     this.diterimaOleh,
     this.tanggalDiterima,
     this.catatanPenerimaan,
+    this.catatanFinance,
+    this.statusTindakLanjut,
     this.headerTotalEstimasi,
     this.itemCount,
   });
@@ -426,6 +456,12 @@ class ProcurementOrderModel {
   /// Optional delivery/surat jalan note recorded on Goods Receipt.
   final String? catatanPenerimaan;
 
+  /// Finance follow-up confirmation note for partial receipts (`catatan_finance`).
+  final String? catatanFinance;
+
+  /// Follow-up workflow state (`MENUNGGU_FINANCE`, `DIKONFIRMASI_SUPPLIER`).
+  final String? statusTindakLanjut;
+
   /// Optional header total parsed from `pengadaan` when `pengadaan_item` is not yet eager-loaded.
   final double? headerTotalEstimasi;
 
@@ -451,6 +487,25 @@ class ProcurementOrderModel {
   /// Whether line item prices are missing/need detail hydration.
   bool get needsItemHydration =>
       items.isEmpty || items.every((item) => item.perkiraanHarga <= 0);
+
+  /// Total units requested across all items.
+  double get totalDiminta =>
+      items.fold<double>(0, (sum, item) => sum + item.jumlahDiminta);
+
+  /// Total units received across all items.
+  double get totalDiterima =>
+      items.fold<double>(0, (sum, item) => sum + item.jumlahDiterima);
+
+  /// Concise received/ordered progress label (e.g. `80/100`).
+  String get progressLabel {
+    final rec = totalDiterima % 1 == 0
+        ? totalDiterima.toInt().toString()
+        : totalDiterima.toStringAsFixed(1);
+    final req = totalDiminta % 1 == 0
+        ? totalDiminta.toInt().toString()
+        : totalDiminta.toStringAsFixed(1);
+    return '$rec/$req';
+  }
 
   /// Whether all requested items already meet or exceed their ordered quantities.
   bool get isFullyReceived =>
@@ -510,8 +565,7 @@ class ProcurementOrderModel {
               item.jumlahDiminta > 0 &&
               item.jumlahDiterima >= item.jumlahDiminta,
         );
-    if (status == ProcurementStatus.disetujui &&
-        (allItemsReceived || postedReceipt != null)) {
+    if (status == ProcurementStatus.disetujui && allItemsReceived) {
       status = ProcurementStatus.selesaiDiterima;
     }
 
@@ -595,6 +649,8 @@ class ProcurementOrderModel {
                   postedReceipt?['nomor_surat_jalan'] ??
                   postedReceipt?['catatan'])
               ?.toString(),
+      catatanFinance: json['catatan_finance']?.toString(),
+      statusTindakLanjut: json['status_tindak_lanjut']?.toString(),
       headerTotalEstimasi: parsedHeaderTotal > 0 ? parsedHeaderTotal : null,
       itemCount: parsedItemCount?.toInt(),
     );
@@ -612,6 +668,8 @@ class ProcurementOrderModel {
     String? diterimaOleh,
     DateTime? tanggalDiterima,
     String? catatanPenerimaan,
+    String? catatanFinance,
+    String? statusTindakLanjut,
     double? headerTotalEstimasi,
   }) {
     return ProcurementOrderModel(
@@ -632,6 +690,8 @@ class ProcurementOrderModel {
       diterimaOleh: diterimaOleh ?? this.diterimaOleh,
       tanggalDiterima: tanggalDiterima ?? this.tanggalDiterima,
       catatanPenerimaan: catatanPenerimaan ?? this.catatanPenerimaan,
+      catatanFinance: catatanFinance ?? this.catatanFinance,
+      statusTindakLanjut: statusTindakLanjut ?? this.statusTindakLanjut,
       headerTotalEstimasi: headerTotalEstimasi ?? this.headerTotalEstimasi,
       itemCount: itemCount,
     );

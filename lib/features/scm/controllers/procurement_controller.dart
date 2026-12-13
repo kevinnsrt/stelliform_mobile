@@ -42,6 +42,11 @@ class ProcurementController extends ChangeNotifier {
       .where((o) => o.status == ProcurementStatus.diajukan)
       .toList(growable: false);
 
+  /// Partial receipt POs awaiting or undergoing Finance supplier follow-up.
+  List<ProcurementOrderModel> get partialFollowUpQueue => allOrders
+      .where((o) => o.status == ProcurementStatus.diterimaSebagian)
+      .toList(growable: false);
+
   /// Stage 3 Queue (Owner): POs awaiting final Owner approval.
   List<ProcurementOrderModel> get ownerPendingQueue => allOrders
       .where(_repository.isPendingOwnerApproval)
@@ -228,11 +233,12 @@ class ProcurementController extends ChangeNotifier {
     }
   }
 
-  /// Post-Approval Goods Receipt (Gudang): Marks PO received and increments inventory stock.
+  /// Post-Approval Goods Receipt (Gudang): Marks PO received (full or partial) and increments stock.
   Future<bool> receiveApprovedOrder({
     required String idPengadaan,
     required String receiverName,
     String? deliveryNote,
+    List<Map<String, dynamic>>? receivedItems,
   }) async {
     if (_isSubmitting) return false;
     _isSubmitting = true;
@@ -245,6 +251,7 @@ class ProcurementController extends ChangeNotifier {
         idPengadaan,
         receiverName: receiverName,
         deliveryNote: deliveryNote,
+        receivedItems: receivedItems,
       );
       return true;
     } on ApiException catch (error) {
@@ -256,6 +263,42 @@ class ProcurementController extends ChangeNotifier {
       return false;
     } catch (error) {
       _errorMessage = 'Gagal memproses penerimaan barang: $error';
+      return false;
+    } finally {
+      _isSubmitting = false;
+      notifyListeners();
+    }
+  }
+
+  /// Finance/Owner Follow-up for partial Goods Receipt (`DITERIMA_SEBAGIAN`).
+  Future<bool> submitFinanceFollowUp({
+    required String idPengadaan,
+    required String catatanFinance,
+  }) async {
+    if (_isSubmitting) return false;
+    _isSubmitting = true;
+    _errorMessage = null;
+    _lastException = null;
+    notifyListeners();
+
+    try {
+      await _repository.submitFinanceFollowUp(
+        idPengadaan,
+        catatanFinance: catatanFinance,
+      );
+      return true;
+    } on ApiException catch (error) {
+      _lastException = error;
+      _errorMessage = error.detailedMessage;
+      return false;
+    } on FormatException catch (error) {
+      _errorMessage = error.message;
+      return false;
+    } on StateError catch (error) {
+      _errorMessage = error.message;
+      return false;
+    } catch (error) {
+      _errorMessage = 'Gagal menyimpan tindak lanjut supplier: $error';
       return false;
     } finally {
       _isSubmitting = false;

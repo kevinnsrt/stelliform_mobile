@@ -495,54 +495,210 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
   Future<void> _handleGoodsReceipt(ProcurementOrderModel order) async {
     if (_isHandlingReceipt) return;
     _isHandlingReceipt = true;
-    final noteController = TextEditingController();
-    var dialogPopped = false;
+
+    final receivableItems = order.items
+        .where((i) => i.sisaDiterima > 0)
+        .toList(growable: false);
+    if (receivableItems.isEmpty) {
+      _isHandlingReceipt = false;
+      return;
+    }
+
+    final qtyControllers = {
+      for (final item in receivableItems)
+        item.idItem ?? item.idProduk: TextEditingController(
+          text: item.sisaDiterima.toInt().toString(),
+        ),
+    };
+    final noteControllers = {
+      for (final item in receivableItems)
+        item.idItem ?? item.idProduk: TextEditingController(),
+    };
+    String? formError;
 
     try {
-      final confirmed = await showDialog<bool>(
+      final payloadItems = await showModalBottomSheet<List<Map<String, dynamic>>>(
         context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('Konfirmasi Penerimaan Barang'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Terima seluruh barang sesuai PO ${order.nomorPengadaan} dan tambah stok gudang sekarang?',
+        isScrollControlled: true,
+        useSafeArea: true,
+        backgroundColor: Colors.transparent,
+        builder: (sheetContext) => StatefulBuilder(
+          builder: (context, setModalState) {
+            final palette = AppColors.of(context);
+            final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+
+            return Container(
+              decoration: BoxDecoration(
+                color: palette.surface,
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(24),
                 ),
-                const SizedBox(height: 12),
-                CustomTextField(
-                  controller: noteController,
-                  label: 'No. Surat Jalan Supplier / Catatan (Opsional)',
-                  hintText: 'Contoh: SJ-SUP-2026-88',
+                border: Border(top: BorderSide(color: palette.border)),
+              ),
+              child: SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(20, 14, 20, 20 + bottomInset),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: palette.border,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      order.status == ProcurementStatus.diterimaSebagian
+                          ? 'Terima Barang Susulan'
+                          : 'Penerimaan Barang (Goods Receipt)',
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        color: palette.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${order.nomorPengadaan} • ${order.supplier.namaSupplier}',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: palette.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    ...receivableItems.map((item) {
+                      final key = item.idItem ?? item.idProduk;
+                      final sisa = item.sisaDiterima.toInt();
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 12),
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: palette.surfaceMuted,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: palette.border),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              item.namaProduk,
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                                color: palette.textPrimary,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Dipesan: ${item.jumlahDiminta.toInt()} ${item.satuan}  •  Sudah Diterima: ${item.jumlahDiterima.toInt()}  •  Sisa: $sisa',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: palette.textSecondary,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            CustomTextField(
+                              controller: qtyControllers[key],
+                              label: 'Diterima Sekarang (${item.satuan})',
+                              keyboardType: TextInputType.number,
+                            ),
+                            const SizedBox(height: 8),
+                            CustomTextField(
+                              controller: noteControllers[key],
+                              label: 'Catatan Kurang / Rusak (Opsional)',
+                              hintText: 'Mis. 2 sak pecah di jalan, menyusul',
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
+                    if (formError != null) ...[
+                      Text(
+                        formError!,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: palette.danger,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                    ],
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: () => Navigator.of(sheetContext).pop(),
+                            child: const Text('Batal'),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          flex: 2,
+                          child: ElevatedButton(
+                            key: const ValueKey('goods_receipt_confirm_button'),
+                            onPressed: () {
+                              final parsed = <Map<String, dynamic>>[];
+                              var totalSession = 0;
+
+                              for (final item in receivableItems) {
+                                final key = item.idItem ?? item.idProduk;
+                                final rawQty = int.tryParse(
+                                  qtyControllers[key]!.text.trim(),
+                                );
+                                final maxSisa = item.sisaDiterima.toInt();
+                                if (rawQty == null ||
+                                    rawQty < 0 ||
+                                    rawQty > maxSisa) {
+                                  setModalState(() {
+                                    formError =
+                                        'Jumlah diterima untuk ${item.namaProduk} harus antara 0 dan $maxSisa.';
+                                  });
+                                  return;
+                                }
+                                totalSession += rawQty;
+                                final note = noteControllers[key]!.text.trim();
+                                final idItemInt = item.idItem != null
+                                    ? int.tryParse(item.idItem!)
+                                    : null;
+                                parsed.add({
+                                  if (idItemInt != null) 'id_item': idItemInt,
+                                  'id_produk':
+                                      int.tryParse(item.idProduk) ??
+                                      item.idProduk,
+                                  'jumlah_diterima': rawQty,
+                                  if (note.isNotEmpty) 'catatan': note,
+                                });
+                              }
+
+                              if (totalSession <= 0) {
+                                setModalState(() {
+                                  formError =
+                                      'Minimal satu item harus diterima lebih dari 0.';
+                                });
+                                return;
+                              }
+
+                              Navigator.of(sheetContext).pop(parsed);
+                            },
+                            child: const Text('Simpan Penerimaan'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                if (dialogPopped) return;
-                dialogPopped = true;
-                Navigator.of(dialogContext).pop(false);
-              },
-              child: const Text('Batal'),
-            ),
-            ElevatedButton(
-              key: const ValueKey('goods_receipt_confirm_button'),
-              onPressed: () {
-                if (dialogPopped) return;
-                dialogPopped = true;
-                Navigator.of(dialogContext).pop(true);
-              },
-              child: const Text('Terima Barang'),
-            ),
-          ],
+              ),
+            );
+          },
         ),
       );
 
-      if (confirmed != true || !mounted) return;
+      if (payloadItems == null || !mounted) return;
       final receiver =
           context.read<AuthController>().currentUser?.name ?? 'Staff Gudang';
       final procurement = context.read<ProcurementController>();
@@ -550,7 +706,7 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
       final ok = await procurement.receiveApprovedOrder(
         idPengadaan: order.idPengadaan,
         receiverName: receiver,
-        deliveryNote: noteController.text,
+        receivedItems: payloadItems,
       );
       if (!mounted) return;
       if (!ok) {
@@ -571,7 +727,7 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Goods Receipt selesai untuk ${order.nomorPengadaan}. Stok gudang diperbarui!',
+            'Penerimaan barang untuk ${order.nomorPengadaan} berhasil disimpan. Stok gudang diperbarui!',
           ),
         ),
       );
@@ -679,13 +835,18 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
                           child: ProcurementOrderCard(
                             order: order,
                             footerActions:
-                                order.status == ProcurementStatus.disetujui
+                                (order.status == ProcurementStatus.disetujui ||
+                                    order.status ==
+                                        ProcurementStatus.diterimaSebagian)
                                 ? CustomButton(
                                     key: ValueKey(
                                       'goods_receipt_${order.idPengadaan}',
                                     ),
                                     label:
-                                        'Proses Penerimaan Barang (Goods Receipt)',
+                                        order.status ==
+                                            ProcurementStatus.diterimaSebagian
+                                        ? 'Terima Susulan (${order.progressLabel})'
+                                        : 'Proses Penerimaan Barang (Goods Receipt)',
                                     icon: Icons.inventory_rounded,
                                     onPressed: procurement.isSubmitting
                                         ? null

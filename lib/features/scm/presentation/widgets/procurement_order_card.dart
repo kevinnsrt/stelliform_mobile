@@ -227,6 +227,51 @@ class ProcurementOrderCard extends StatelessWidget {
                             ),
                           ],
                         ),
+                        if (item.jumlahDiterima > 0 ||
+                            order.status ==
+                                ProcurementStatus.diterimaSebagian) ...[
+                          const SizedBox(height: 3),
+                          Row(
+                            children: [
+                              Icon(
+                                item.sisaDiterima <= 0
+                                    ? Icons.check_circle_outline_rounded
+                                    : Icons.timelapse_rounded,
+                                size: 13,
+                                color: item.sisaDiterima <= 0
+                                    ? palette.success
+                                    : palette.warning,
+                              ),
+                              const SizedBox(width: 4),
+                              Expanded(
+                                child: Text(
+                                  'Diterima: ${item.jumlahDiterima.toInt()}/${item.jumlahDiminta.toInt()} ${item.satuan}'
+                                  '${item.sisaDiterima > 0 ? ' (Kurang ${item.sisaDiterima.toInt()})' : ''}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: item.sisaDiterima <= 0
+                                        ? palette.success
+                                        : palette.warning,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                        if (item.catatanPenerimaan != null &&
+                            item.catatanPenerimaan!.trim().isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            'Catatan Gudang: ${item.catatanPenerimaan}',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: palette.textSecondary,
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -311,6 +356,46 @@ class _WorkflowAuditTrail extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(fontSize: 11.5, color: palette.textSecondary),
+          ),
+        ],
+        if (order.status == ProcurementStatus.diterimaSebagian) ...[
+          const SizedBox(height: 2),
+          Text(
+            'Progres Unit: ${order.progressLabel}',
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+              color: palette.warning,
+            ),
+          ),
+        ],
+        if (order.catatanFinance != null &&
+            order.catatanFinance!.trim().isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: palette.infoSoft,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.support_agent_rounded, size: 16, color: palette.info),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Follow-up Finance (${order.statusTindakLanjut == 'DIKONFIRMASI_SUPPLIER' ? 'Dikonfirmasi Supplier' : 'Menunggu'}): ${order.catatanFinance}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: palette.textPrimary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
         if (order.diterimaOleh != null) ...[

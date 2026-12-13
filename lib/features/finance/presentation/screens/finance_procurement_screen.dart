@@ -194,10 +194,106 @@ class _FinanceProcurementScreenState extends State<FinanceProcurementScreen> {
     );
   }
 
+  Future<void> _handleFollowUp(ProcurementOrderModel order) async {
+    final noteController = TextEditingController(
+      text: order.catatanFinance ?? '',
+    );
+    String? errorMsg;
+
+    final note = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setModalState) => AlertDialog(
+          title: const Text('Konfirmasi ke Supplier'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Catat hasil koordinasi supplier untuk sisa barang PO ${order.nomorPengadaan}:',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: AppColors.of(context).textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                CustomTextField(
+                  controller: noteController,
+                  label: 'Catatan Tindak Lanjut Finance',
+                  hintText:
+                      'Mis. Supplier konfirmasi kirim sisa 4 sak besok pagi',
+                  maxLines: 3,
+                ),
+                if (errorMsg != null) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    errorMsg!,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppColors.of(context).danger,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Batal'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                final text = noteController.text.trim();
+                if (text.isEmpty) {
+                  setModalState(() {
+                    errorMsg = 'Catatan tindak lanjut wajib diisi.';
+                  });
+                  return;
+                }
+                Navigator.of(dialogContext).pop(text);
+              },
+              child: const Text('Simpan Konfirmasi'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (note == null || !mounted) return;
+    final procurement = context.read<ProcurementController>();
+    final ok = await procurement.submitFinanceFollowUp(
+      idPengadaan: order.idPengadaan,
+      catatanFinance: note,
+    );
+    if (!mounted) return;
+    if (!ok) {
+      ApiErrorFeedback.showSnackBar(
+        context,
+        procurement.lastException ?? procurement.errorMessage,
+      );
+      return;
+    }
+    await procurement.loadAll(
+      procurementEndpoint: ApiEndpoints.financeProcurement,
+      includeSuppliers: false,
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Tindak lanjut supplier untuk ${order.nomorPengadaan} berhasil dikonfirmasi.',
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final procurement = context.watch<ProcurementController>();
     final palette = AppColors.of(context);
+    final partialOrders = procurement.partialFollowUpQueue;
     final orders = _showQueueOnly
         ? procurement.financePendingQueue
         : procurement.allOrders;
@@ -261,11 +357,11 @@ class _FinanceProcurementScreenState extends State<FinanceProcurementScreen> {
                 ),
               ),
             Expanded(
-              child: procurement.isLoading && orders.isEmpty
+              child: procurement.isLoading && orders.isEmpty && partialOrders.isEmpty
                   ? const LoadingIndicator(
                       message: 'Memuat antrean verifikasi Finance...',
                     )
-                  : orders.isEmpty
+                  : orders.isEmpty && partialOrders.isEmpty
                   ? ErpEmptyState(
                       icon: Icons.rule_folder_outlined,
                       title: _showQueueOnly
@@ -292,67 +388,113 @@ class _FinanceProcurementScreenState extends State<FinanceProcurementScreen> {
                         }
                       },
                     )
-                  : ListView.builder(
+                  : ListView(
                       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-                      itemCount: orders.length,
-                      itemBuilder: (context, index) {
-                        final order = orders[index];
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: ProcurementOrderCard(
-                            order: order,
-                            footerActions:
-                                order.status == ProcurementStatus.diajukan
-                                ? Wrap(
-                                    spacing: 8,
-                                    runSpacing: 8,
-                                    children: [
-                                      ElevatedButton.icon(
-                                        key: ValueKey(
-                                          'finance_approve_${order.idPengadaan}',
-                                        ),
-                                        onPressed: procurement.isSubmitting
-                                            ? null
-                                            : () => _handleApprove(order),
-                                        icon: const Icon(
-                                          Icons.forward_to_inbox_rounded,
-                                          size: 18,
-                                        ),
-                                        label: const Text(
-                                          'Setujui (Forward to Owner)',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ),
-                                      OutlinedButton.icon(
-                                        key: ValueKey(
-                                          'finance_reject_${order.idPengadaan}',
-                                        ),
-                                        onPressed: procurement.isSubmitting
-                                            ? null
-                                            : () => _handleReject(order),
-                                        style: OutlinedButton.styleFrom(
-                                          foregroundColor: palette.danger,
-                                          side: BorderSide(
-                                            color: palette.danger,
+                      children: [
+                        if (partialOrders.isNotEmpty) ...[
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.warning_amber_rounded,
+                                size: 18,
+                                color: palette.warning,
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  'Tindak Lanjut Pengadaan Bermasalah (${partialOrders.length})',
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                    color: palette.textPrimary,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          ...partialOrders.map(
+                            (order) => Padding(
+                              padding: const EdgeInsets.only(bottom: 12),
+                              child: ProcurementOrderCard(
+                                order: order,
+                                footerActions: CustomButton(
+                                  key: ValueKey(
+                                    'finance_followup_${order.idPengadaan}',
+                                  ),
+                                  label:
+                                      order.statusTindakLanjut ==
+                                          'DIKONFIRMASI_SUPPLIER'
+                                      ? 'Perbarui Konfirmasi Supplier'
+                                      : 'Konfirmasi ke Supplier',
+                                  icon: Icons.support_agent_rounded,
+                                  onPressed: procurement.isSubmitting
+                                      ? null
+                                      : () => _handleFollowUp(order),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                        ],
+                        ...orders.map(
+                          (order) => Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: ProcurementOrderCard(
+                              order: order,
+                              footerActions:
+                                  order.status == ProcurementStatus.diajukan
+                                  ? Wrap(
+                                      spacing: 8,
+                                      runSpacing: 8,
+                                      children: [
+                                        ElevatedButton.icon(
+                                          key: ValueKey(
+                                            'finance_approve_${order.idPengadaan}',
+                                          ),
+                                          onPressed: procurement.isSubmitting
+                                              ? null
+                                              : () => _handleApprove(order),
+                                          icon: const Icon(
+                                            Icons.forward_to_inbox_rounded,
+                                            size: 18,
+                                          ),
+                                          label: const Text(
+                                            'Setujui (Forward to Owner)',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
                                           ),
                                         ),
-                                        icon: const Icon(
-                                          Icons.close_rounded,
-                                          size: 18,
+                                        OutlinedButton.icon(
+                                          key: ValueKey(
+                                            'finance_reject_${order.idPengadaan}',
+                                          ),
+                                          onPressed: procurement.isSubmitting
+                                              ? null
+                                              : () => _handleReject(order),
+                                          style: OutlinedButton.styleFrom(
+                                            foregroundColor: palette.danger,
+                                            side: BorderSide(
+                                              color: palette.danger,
+                                            ),
+                                          ),
+                                          icon: const Icon(
+                                            Icons.close_rounded,
+                                            size: 18,
+                                          ),
+                                          label: const Text(
+                                            'Tolak',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
                                         ),
-                                        label: const Text(
-                                          'Tolak',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ),
-                                    ],
-                                  )
-                                : null,
+                                      ],
+                                    )
+                                  : null,
+                            ),
                           ),
-                        );
-                      },
+                        ),
+                      ],
                     ),
             ),
           ],

@@ -779,87 +779,160 @@ class ProcurementRepository {
     return null;
   }
 
-  /// Post-Approval Goods Receipt (Gudang): Receives approved PO items into warehouse stock.
+  /// Post-Approval Goods Receipt (Gudang): Receives approved/partial PO items into warehouse stock.
   Future<ProcurementOrderModel> receiveGoods(
     String idPengadaan, {
     required String receiverName,
     String? deliveryNote,
+    List<Map<String, dynamic>>? receivedItems,
   }) async {
     final index = _orders.indexWhere((o) => o.idPengadaan == idPengadaan);
     if (index == -1) {
       throw StateError('PO $idPengadaan tidak ditemukan.');
     }
     final current = _orders[index];
-    if (current.status != ProcurementStatus.disetujui ||
-        current.isFullyReceived) {
+    final canReceive =
+        current.status == ProcurementStatus.disetujui ||
+        current.status == ProcurementStatus.diterimaSebagian;
+    if (!canReceive || current.isFullyReceived) {
       throw StateError(
-        'Goods Receipt hanya dapat diproses untuk PO Disetujui yang belum selesai diterima.',
+        'Goods Receipt hanya dapat diproses untuk PO Disetujui / Diterima Sebagian yang belum selesai diterima.',
       );
     }
 
     if (enableRemoteSync && _apiClient != null && current.numericId != null) {
       final poId = current.numericId!;
-      final existing = await _findExistingReceiptForOrder(poId);
-      final remainingDone = existing?.isPosted == true
-          ? await _checkRemainingCompleted(poId)
-          : null;
+      final payload = receivedItems != null && receivedItems.isNotEmpty
+          ? <String, dynamic>{'items': receivedItems}
+          : <String, dynamic>{};
 
-      if (existing != null && existing.isPosted && remainingDone != false) {
-        // Already posted on backend; avoid creating a duplicate penerimaan row.
-      } else if (existing != null &&
-          existing.isDraft &&
-          existing.receiptId != null) {
-        final posted = await _postDraftReceipt(
-          receiptId: existing.receiptId!,
-          procurementId: poId,
-        );
-        if (!posted) {
-          throw ApiException(
-            'Draf penerimaan (#${existing.receiptId}) sudah ada, namun endpoint posting stok tidak ditemukan.',
-            statusCode: 404,
-          );
-        }
-      } else {
-        final res = await _postReceiptWithFallback(
-          path: ApiEndpoints.procurementReceive(poId),
-          order: current,
-          deliveryNote: deliveryNote?.trim(),
-        );
-        final created = _parseReceiptRecord(ApiClient.unwrapData(res.data));
-        if (created != null && created.receiptId != null && created.isDraft) {
-          final posted = await _postDraftReceipt(
-            receiptId: created.receiptId!,
-            procurementId: poId,
-          );
-          if (!posted) {
-            throw ApiException(
-              'Penerimaan tersimpan sebagai DRAFT (#${created.receiptId}), namun endpoint posting stok tidak ditemukan.',
-              statusCode: 404,
-            );
+      final res = await _apiClient.post<Map<String, dynamic>>(
+        ApiEndpoints.procurementReceiveDirect(poId),
+        data: payload,
+      );
+
+      final rawData = ApiClient.unwrapData(res.data);
+      final parsed = rawData is Map<String, dynamic>
+          ? ProcurementOrderModel.fromJson(rawData)
+          : current;
+
+      for (final item in current.items) {
+        final match = parsed.items.where((p) => p.idProduk == item.idProduk).firstOrNull;
+        if (match != null) {
+          final delta = match.jumlahDiterima - item.jumlahDiterima;
+          if (delta > 0) {
+            _cashierRepository.incrementProductStock(item.idProduk, delta);
           }
         }
       }
+
+      _financeForwardedIds.remove(current.idPengadaan);
+      if (parsed.status == ProcurementStatus.selesaiDiterima) {
+        await _recordReceivedOrder(current.idPengadaan);
+      }
+
+      final updated = parsed.copyWith(
+        diterimaOleh: parsed.diterimaOleh ?? receiverName,
+        tanggalDiterima: parsed.tanggalDiterima ?? DateTime.now(),
+        catatanPenerimaan: deliveryNote?.trim().isNotEmpty == true
+            ? deliveryNote!.trim()
+            : parsed.catatanPenerimaan,
+      );
+      _orders[index] = updated;
+      return updated;
     }
 
-    _financeForwardedIds.remove(current.idPengadaan);
-    await _recordReceivedOrder(current.idPengadaan);
+    final receivedByItemKey = <String, Map<String, dynamic>>{};
+    if (receivedItems != null) {
+      for (final entry in receivedItems) {
+        final key = (entry['id_item'] ?? entry['id_produk'] ?? '').toString();
+        if (key.isNotEmpty) receivedByItemKey[key] = entry;
+      }
+    }
 
     final updatedItems = current.items
         .map((item) {
-          _cashierRepository.incrementProductStock(
-            item.idProduk,
+          final entry =
+              receivedByItemKey[item.idItem ?? ''] ??
+              receivedByItemKey[item.idProduk];
+          final delta = entry != null
+              ? ((entry['jumlah_diterima'] as num?)?.toDouble() ?? 0)
+              : item.sisaDiterima;
+          if (delta > 0) {
+            _cashierRepository.incrementProductStock(item.idProduk, delta);
+          }
+          final note = entry?['catatan']?.toString().trim();
+          final nextReceived = (item.jumlahDiterima + delta).clamp(
+            0.0,
             item.jumlahDiminta,
           );
-          return item.copyWith(jumlahDiterima: item.jumlahDiminta);
+          return item.copyWith(
+            jumlahDiterima: nextReceived,
+            sisaBelumDiterima: (item.jumlahDiminta - nextReceived).clamp(
+              0.0,
+              double.infinity,
+            ),
+            catatanPenerimaan: (note != null && note.isNotEmpty)
+                ? note
+                : item.catatanPenerimaan,
+          );
         })
         .toList(growable: false);
 
+    final allDone = updatedItems.every(
+      (i) => i.jumlahDiminta > 0 && i.jumlahDiterima >= i.jumlahDiminta,
+    );
+
+    _financeForwardedIds.remove(current.idPengadaan);
+    if (allDone) {
+      await _recordReceivedOrder(current.idPengadaan);
+    }
+
     final updated = current.copyWith(
-      status: ProcurementStatus.selesaiDiterima,
+      status: allDone
+          ? ProcurementStatus.selesaiDiterima
+          : ProcurementStatus.diterimaSebagian,
+      statusTindakLanjut: allDone ? null : 'MENUNGGU_FINANCE',
       items: updatedItems,
       diterimaOleh: receiverName,
       tanggalDiterima: DateTime.now(),
       catatanPenerimaan: deliveryNote?.trim(),
+    );
+    _orders[index] = updated;
+    return updated;
+  }
+
+  /// Finance/Owner Follow-up for partial Goods Receipt (`DITERIMA_SEBAGIAN`).
+  Future<ProcurementOrderModel> submitFinanceFollowUp(
+    String idPengadaan, {
+    required String catatanFinance,
+  }) async {
+    final index = _orders.indexWhere((o) => o.idPengadaan == idPengadaan);
+    if (index == -1) {
+      throw StateError('PO $idPengadaan tidak ditemukan.');
+    }
+    final current = _orders[index];
+    final cleanNote = catatanFinance.trim();
+    if (cleanNote.isEmpty) {
+      throw const FormatException('Catatan tindak lanjut Finance wajib diisi.');
+    }
+
+    if (enableRemoteSync && _apiClient != null && current.numericId != null) {
+      final res = await _apiClient.post<Map<String, dynamic>>(
+        ApiEndpoints.financeProcurementFollowUp(current.numericId!),
+        data: {'catatan_finance': cleanNote},
+      );
+      final rawData = ApiClient.unwrapData(res.data);
+      if (rawData is Map<String, dynamic>) {
+        final updated = ProcurementOrderModel.fromJson(rawData);
+        _orders[index] = updated;
+        return updated;
+      }
+    }
+
+    final updated = current.copyWith(
+      catatanFinance: cleanNote,
+      statusTindakLanjut: 'DIKONFIRMASI_SUPPLIER',
     );
     _orders[index] = updated;
     return updated;
@@ -876,89 +949,6 @@ class ProcurementRepository {
       _receivedPoPrefKey,
       _receivedOrderIds.toList(growable: false),
     );
-  }
-
-  ({int? receiptId, bool isDraft, bool isPosted})? _parseReceiptRecord(
-    dynamic raw,
-  ) {
-    if (raw is! Map<String, dynamic>) return null;
-    final nested = raw['penerimaan'] ?? raw['draft'];
-    final map = nested is Map<String, dynamic> ? nested : raw;
-    final receiptId = int.tryParse(
-      (map['id_penerimaan'] ?? map['id'] ?? '').toString(),
-    );
-    final status = (map['status'] ?? '').toString().trim().toUpperCase();
-    final hasPostedAt =
-        map['posted_at'] != null &&
-        map['posted_at'].toString().trim().isNotEmpty;
-    final isPosted =
-        hasPostedAt ||
-        status == 'POSTED' ||
-        status == 'SELESAI' ||
-        status == 'DITERIMA' ||
-        status == 'FINAL';
-    final isDraft =
-        !isPosted &&
-        (status == 'DRAFT' ||
-            status == 'OPEN' ||
-            (receiptId != null && map.containsKey('status') && status.isEmpty));
-    if (receiptId == null && !isDraft && !isPosted) return null;
-    return (receiptId: receiptId, isDraft: isDraft, isPosted: isPosted);
-  }
-
-  Future<({int? receiptId, bool isDraft, bool isPosted})?>
-  _findExistingReceiptForOrder(int procurementId) async {
-    final apiClient = _apiClient;
-    if (apiClient == null) return null;
-
-    ({int? receiptId, bool isDraft, bool isPosted})? pickFromList(List items) {
-      ({int? receiptId, bool isDraft, bool isPosted})? draftCandidate;
-      for (final raw in items.whereType<Map<String, dynamic>>()) {
-        final rawPoId = raw['id_pengadaan']?.toString();
-        if (rawPoId != null && rawPoId != '$procurementId') continue;
-        final rec = _parseReceiptRecord(raw);
-        if (rec == null) continue;
-        if (rec.isPosted) return rec;
-        if (rec.isDraft && rec.receiptId != null) {
-          draftCandidate = rec;
-        }
-      }
-      return draftCandidate;
-    }
-
-    try {
-      final detailRes = await apiClient.get<Map<String, dynamic>>(
-        ApiEndpoints.procurementById(procurementId),
-      );
-      final data = ApiClient.unwrapData(detailRes.data);
-      if (data is Map<String, dynamic>) {
-        final rawList =
-            data['penerimaan'] ??
-            data['penerimaans'] ??
-            data['riwayat_penerimaan'];
-        if (rawList is List) {
-          final found = pickFromList(rawList);
-          if (found != null) return found;
-        } else if (rawList is Map<String, dynamic>) {
-          final found = _parseReceiptRecord(rawList);
-          if (found != null) return found;
-        }
-      }
-    } on ApiException catch (error) {
-      if (error.isUnauthorized) rethrow;
-    }
-
-    try {
-      final listRes = await apiClient.get<Map<String, dynamic>>(
-        ApiEndpoints.procurementReceipts,
-        queryParameters: {'id_pengadaan': procurementId},
-      );
-      final list = ApiClient.unwrapList(listRes.data);
-      return pickFromList(list);
-    } on ApiException catch (error) {
-      if (error.isUnauthorized) rethrow;
-      return null;
-    }
   }
 
   /// Checks `/gudang/pengadaan/{id}/sisa` to determine if all items are fully received.
@@ -1058,173 +1048,6 @@ class ProcurementRepository {
     if (value is num) return value;
     if (value is String) return num.tryParse(value.trim());
     return null;
-  }
-
-  /// Posts a `DRAFT` Goods Receipt so backend commits stock and updates PO progress.
-  Future<bool> _postDraftReceipt({
-    required int receiptId,
-    int? procurementId,
-  }) async {
-    final apiClient = _apiClient!;
-    final routes = [
-      ApiEndpoints.postProcurementReceipt(receiptId),
-      if (procurementId != null)
-        ApiEndpoints.postNestedProcurementReceipt(procurementId, receiptId),
-    ];
-
-    for (final path in routes) {
-      Response<Map<String, dynamic>>? postRes;
-      try {
-        postRes = await apiClient.post<Map<String, dynamic>>(
-          path,
-          data: const <String, dynamic>{},
-        );
-      } on ApiException catch (error) {
-        if (error.statusCode == 405) {
-          try {
-            postRes = await apiClient.patch<Map<String, dynamic>>(
-              path,
-              data: const <String, dynamic>{},
-            );
-          } on ApiException catch (patchErr) {
-            if (patchErr.statusCode == 404) continue;
-            rethrow;
-          }
-        } else if (error.statusCode == 404) {
-          continue;
-        } else {
-          rethrow;
-        }
-      }
-
-      final parsed = _parseReceiptRecord(ApiClient.unwrapData(postRes.data));
-      if (parsed != null && parsed.isDraft) {
-        throw const ApiException(
-          'Server memproses permintaan posting, tetapi status penerimaan masih DRAFT.',
-          statusCode: 422,
-        );
-      }
-      return true;
-    }
-
-    return false;
-  }
-
-  /// Sends Goods Receipt aligned with `penerimaan` + `penerimaan_item` schema
-  /// while preserving non-generic validation errors if later fallbacks fail.
-  Future<Response<Map<String, dynamic>>> _postReceiptWithFallback({
-    required String path,
-    required ProcurementOrderModel order,
-    String? deliveryNote,
-  }) async {
-    final apiClient = _apiClient!;
-    final hasNote = deliveryNote != null && deliveryNote.isNotEmpty;
-    final now = DateTime.now();
-    final receiptDate =
-        '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
-    num totalQty = 0;
-
-    final mappedItems = order.items
-        .map((item) {
-          final idItemInt = item.idItem != null
-              ? int.tryParse(item.idItem!)
-              : null;
-          final idProduk = int.tryParse(item.idProduk) ?? item.idProduk;
-          final rawQty = item.jumlahDiminta;
-          final qty = rawQty % 1 == 0 ? rawQty.toInt() : rawQty;
-          totalQty += qty;
-          return <String, dynamic>{
-            if (idItemInt != null) ...{
-              'id_pengadaan_item': idItemInt,
-              'id_item': idItemInt,
-            },
-            'id_produk': idProduk,
-            'jumlah': qty,
-            'jumlah_diterima': qty,
-            'jumlah_terima': qty,
-            'qty_diterima': qty,
-            if (item.perkiraanHarga > 0)
-              'harga_modal': item.perkiraanHarga.round(),
-          };
-        })
-        .toList(growable: false);
-
-    final formattedTotalQty = totalQty % 1 == 0
-        ? totalQty.toInt()
-        : totalQty.toDouble();
-
-    final baseHeader = <String, dynamic>{
-      'tanggal_penerimaan': receiptDate,
-      if (hasNote) ...{
-        'nomor_surat_jalan': deliveryNote,
-        'catatan': deliveryNote,
-      },
-    };
-
-    final arrayPayloads = [
-      <String, dynamic>{
-        ...baseHeader,
-        'id_pengadaan': order.numericId!,
-        if (order.supplier.numericId != null)
-          'id_supplier': order.supplier.numericId,
-        if (mappedItems.isNotEmpty) 'jumlah_diterima': formattedTotalQty,
-        'item': mappedItems,
-      },
-      <String, dynamic>{...baseHeader, 'item': mappedItems},
-      <String, dynamic>{
-        ...baseHeader,
-        if (mappedItems.isNotEmpty) 'jumlah_diterima': formattedTotalQty,
-        'items': mappedItems,
-      },
-      <String, dynamic>{
-        ...baseHeader,
-        if (mappedItems.isNotEmpty) 'jumlah_diterima': formattedTotalQty,
-        'barang': mappedItems,
-      },
-    ];
-
-    bool isMissingItemsError(ApiException err) =>
-        err.detailedMessage.toLowerCase().contains('minimal satu barang');
-
-    ApiException? bestError;
-    void recordError(ApiException error) {
-      if (bestError == null ||
-          (isMissingItemsError(bestError!) && !isMissingItemsError(error))) {
-        bestError = error;
-      }
-    }
-
-    for (final payload in arrayPayloads) {
-      try {
-        return await apiClient.post<Map<String, dynamic>>(path, data: payload);
-      } on ApiException catch (error) {
-        recordError(error);
-        if (error.statusCode == 405) {
-          try {
-            return await apiClient.patch<Map<String, dynamic>>(
-              path,
-              data: payload,
-            );
-          } on ApiException catch (patchErr) {
-            recordError(patchErr);
-            if (patchErr.statusCode == 422 || patchErr.statusCode == 400) {
-              continue;
-            }
-            rethrow;
-          }
-        }
-        if (error.statusCode == 422 || error.statusCode == 400) {
-          continue;
-        }
-        rethrow;
-      }
-    }
-
-    throw bestError ??
-        const ApiException(
-          'Gagal mengirim penerimaan barang.',
-          statusCode: 422,
-        );
   }
 
   void _replaceSupplier(SupplierModel supplier) {
