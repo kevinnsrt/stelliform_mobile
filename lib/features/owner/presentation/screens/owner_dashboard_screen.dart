@@ -4,6 +4,7 @@ import 'package:stelliform_mobile/app/config/app_colors.dart';
 import 'package:stelliform_mobile/app/config/routes.dart';
 import 'package:stelliform_mobile/app/utils/currency_formatter.dart';
 import 'package:stelliform_mobile/app/utils/date_formatter.dart';
+import 'package:stelliform_mobile/core/network/api_endpoints.dart';
 import 'package:stelliform_mobile/core/widgets/app_surface_card.dart';
 import 'package:stelliform_mobile/core/widgets/custom_button.dart';
 import 'package:stelliform_mobile/core/widgets/erp_bottom_nav_bar.dart';
@@ -14,6 +15,8 @@ import 'package:stelliform_mobile/core/widgets/role_dashboard_widgets.dart';
 import 'package:stelliform_mobile/features/auth/controllers/auth_controller.dart';
 import 'package:stelliform_mobile/features/owner/controllers/owner_controller.dart';
 import 'package:stelliform_mobile/features/owner/data/owner_models.dart';
+import 'package:stelliform_mobile/features/scm/controllers/procurement_controller.dart';
+import 'package:stelliform_mobile/features/scm/controllers/scm_controller.dart';
 
 /// Executive analytics and operational control screen for Store Owner.
 class OwnerDashboardScreen extends StatefulWidget {
@@ -31,7 +34,19 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
       if (!mounted) return;
       if (context.read<AuthController>().isRemoteSession) {
         final owner = context.read<OwnerController>();
-        await owner.refreshAnalytics();
+        final procurement = context.read<ProcurementController>();
+        final scm = context.read<ScmController>();
+        await Future.wait([
+          owner.refreshAnalytics(),
+          procurement.loadAll(
+            procurementEndpoint: ApiEndpoints.ownerProcurement,
+            includeSuppliers: false,
+          ),
+          scm.loadWarehouseData(
+            includeInventory: false,
+            includeDeliveries: false,
+          ),
+        ]);
         if (!mounted || owner.lastException == null) return;
         ApiErrorFeedback.showSnackBar(
           context,

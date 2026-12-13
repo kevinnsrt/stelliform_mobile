@@ -115,18 +115,37 @@ class _LoginScreenState extends State<LoginScreen> {
                 children: [
                   Center(
                     child: Container(
-                      width: 64,
-                      height: 64,
+                      width: 76,
+                      height: 76,
+                      padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
-                        color: isDark
-                            ? palette.primarySoft
-                            : AppColors.indigoSoft,
-                        borderRadius: BorderRadius.circular(18),
+                        gradient: const LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [
+                            Color(0xFF0F172A),
+                            Color(0xFF131B2E),
+                          ],
+                        ),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: isDark
+                              ? palette.primary.withValues(alpha: 0.35)
+                              : palette.border,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: isDark
+                                ? palette.primary.withValues(alpha: 0.22)
+                                : const Color(0xFF0F172A).withValues(alpha: 0.16),
+                            blurRadius: 18,
+                            offset: const Offset(0, 8),
+                          ),
+                        ],
                       ),
-                      child: Icon(
-                        Icons.layers_rounded,
-                        color: palette.primary,
-                        size: 32,
+                      child: Image.asset(
+                        'assets/images/app_logo.png',
+                        fit: BoxFit.contain,
                       ),
                     ),
                   ),

@@ -9,6 +9,7 @@ import 'package:stelliform_mobile/app/config/routes.dart';
 import 'package:stelliform_mobile/app/config/theme_controller.dart';
 import 'package:stelliform_mobile/core/network/api_client.dart';
 import 'package:stelliform_mobile/core/network/api_endpoints.dart';
+import 'package:stelliform_mobile/core/notifications/notification_controller.dart';
 import 'package:stelliform_mobile/core/notifications/push_notification_service.dart';
 import 'package:stelliform_mobile/core/widgets/offline_banner.dart';
 import 'package:stelliform_mobile/features/auth/controllers/auth_controller.dart';
@@ -81,6 +82,7 @@ class _DobrakMandiriAppState extends State<DobrakMandiriApp> {
   late final FinanceController _financeController;
   late final PayrollController _payrollController;
   late final OwnerController _ownerController;
+  late final NotificationController _notificationController;
   late final GoRouter _router;
 
   bool _handlingUnauthorized = false;
@@ -156,6 +158,7 @@ class _DobrakMandiriAppState extends State<DobrakMandiriApp> {
     _financeController = FinanceController(repository: _financeRepository);
     _payrollController = PayrollController(repository: _payrollRepository);
     _ownerController = OwnerController(repository: _ownerRepository);
+    _notificationController = NotificationController();
 
     _router = AppRouter.createRouter(
       _authController,
@@ -167,13 +170,35 @@ class _DobrakMandiriAppState extends State<DobrakMandiriApp> {
       isAuthenticated: () => _authController.isRemoteSession,
     );
     _authController.addListener(_flushPendingNotificationRoute);
+    _authController.addListener(_syncNotifications);
+    _cashierController.addListener(_syncNotifications);
+    _scmController.addListener(_syncNotifications);
+    _procurementController.addListener(_syncNotifications);
+    _ownerController.addListener(_syncNotifications);
+    _syncNotifications();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       PushNotificationService.instance.setNavigationHandler((route, _) {
         _navigateFromNotification(route);
       });
+      PushNotificationService.instance.setForegroundMessageHandler((message) {
+        _notificationController.addFromRemoteMessage(
+          message,
+          currentRole: _authController.currentRole,
+        );
+      });
     });
+  }
+
+  void _syncNotifications() {
+    _notificationController.syncOperationalFeed(
+      user: _authController.currentUser,
+      cashier: _cashierController,
+      scm: _scmController,
+      procurement: _procurementController,
+      owner: _ownerController,
+    );
   }
 
   void _navigateFromNotification(String route) {
@@ -242,8 +267,15 @@ class _DobrakMandiriAppState extends State<DobrakMandiriApp> {
   @override
   void dispose() {
     _authController.removeListener(_flushPendingNotificationRoute);
+    _authController.removeListener(_syncNotifications);
+    _cashierController.removeListener(_syncNotifications);
+    _scmController.removeListener(_syncNotifications);
+    _procurementController.removeListener(_syncNotifications);
+    _ownerController.removeListener(_syncNotifications);
+    PushNotificationService.instance.setForegroundMessageHandler(null);
     PushNotificationService.instance.setNavigationHandler(null);
     _router.dispose();
+    _notificationController.dispose();
     _ownerController.dispose();
     _payrollController.dispose();
     _financeController.dispose();
@@ -280,6 +312,9 @@ class _DobrakMandiriAppState extends State<DobrakMandiriApp> {
           value: _payrollController,
         ),
         ChangeNotifierProvider<OwnerController>.value(value: _ownerController),
+        ChangeNotifierProvider<NotificationController>.value(
+          value: _notificationController,
+        ),
       ],
       child: AnimatedBuilder(
         animation: _themeController,

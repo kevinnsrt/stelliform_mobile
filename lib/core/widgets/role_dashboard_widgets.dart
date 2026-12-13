@@ -1,8 +1,11 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
 import 'package:stelliform_mobile/app/config/app_colors.dart';
 import 'package:stelliform_mobile/app/utils/date_formatter.dart';
+import 'package:stelliform_mobile/core/notifications/notification_controller.dart';
 import 'package:stelliform_mobile/core/widgets/app_surface_card.dart';
 import 'package:stelliform_mobile/core/widgets/erp_bottom_nav_bar.dart';
 import 'package:stelliform_mobile/core/widgets/status_pill_badge.dart';
@@ -44,6 +47,14 @@ class DashboardGreetingHeader extends StatelessWidget {
         ? user!.name.trim().split(' ').first
         : 'Rekan';
     final roleLabel = user?.roleLabel ?? user?.role.label ?? 'Staf';
+
+    NotificationController? notifController;
+    try {
+      notifController = context.watch<NotificationController>();
+    } on ProviderNotFoundException {
+      notifController = null;
+    }
+    final unreadCount = notifController?.unreadCount ?? notificationCount;
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
@@ -94,9 +105,9 @@ class DashboardGreetingHeader extends StatelessWidget {
               child: InkWell(
                 customBorder: const CircleBorder(),
                 onTap: onNotificationsTap ??
-                    () => _showDefaultNotificationSheet(
+                    () => _showNotificationCenterSheet(
                       context,
-                      notificationCount: notificationCount,
+                      roleLabel: roleLabel,
                     ),
                 child: SizedBox(
                   width: 44,
@@ -109,25 +120,30 @@ class DashboardGreetingHeader extends StatelessWidget {
                 ),
               ),
             ),
-            if (notificationCount > 0)
+            if (unreadCount > 0)
               Positioned(
-                right: 2,
-                top: 2,
+                right: 1,
+                top: 1,
                 child: Container(
+                  constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
                   padding: const EdgeInsets.symmetric(
                     horizontal: 5,
                     vertical: 1.5,
                   ),
                   decoration: BoxDecoration(
-                    color: palette.danger,
+                    color: const Color(0xFFDC2626),
                     borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: palette.surface, width: 1.5),
                   ),
-                  child: Text(
-                    notificationCount > 9 ? '9+' : '$notificationCount',
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                      color: palette.onDanger,
+                  child: Center(
+                    child: Text(
+                      unreadCount > 9 ? '9+' : '$unreadCount',
+                      style: const TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                        height: 1.1,
+                      ),
                     ),
                   ),
                 ),
@@ -164,65 +180,253 @@ class DashboardGreetingHeader extends StatelessWidget {
     );
   }
 
-  void _showDefaultNotificationSheet(
+  void _showNotificationCenterSheet(
     BuildContext context, {
-    required int notificationCount,
+    required String roleLabel,
   }) {
     final palette = AppColors.of(context);
     showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: palette.surface,
-      builder: (sheetContext) => SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: palette.border,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'Ringkasan Notifikasi Operasional',
-                style: TextStyle(
-                  fontSize: 16.5,
-                  fontWeight: FontWeight.w700,
-                  color: palette.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                notificationCount > 0
-                    ? 'Terdapat $notificationCount item operasional aktif yang memerlukan tindak lanjut hari ini.'
-                    : 'Seluruh antrean operasional saat ini terkendali.',
-                style: TextStyle(
-                  fontSize: 13,
-                  color: palette.textSecondary,
-                ),
-              ),
-              const SizedBox(height: 16),
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton(
-                  onPressed: () => Navigator.of(sheetContext).pop(),
-                  child: const Text('Tutup'),
-                ),
-              ),
-            ],
-          ),
-        ),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
+      builder: (sheetContext) {
+        NotificationController? notifController;
+        try {
+          notifController = sheetContext.watch<NotificationController>();
+        } on ProviderNotFoundException {
+          notifController = null;
+        }
+        final items = notifController?.items ?? const <AppNotificationItem>[];
+        final unreadCount = notifController?.unreadCount ?? 0;
+
+        return SafeArea(
+          top: false,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.72,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: palette.border,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Wrap(
+                          spacing: 8,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              'Notifikasi Terbaru',
+                              style: TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w700,
+                                color: palette.textPrimary,
+                              ),
+                            ),
+                            StatusPillBadge(
+                              label: roleLabel,
+                              color: palette.primary,
+                              backgroundColor: palette.primarySoft,
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (unreadCount > 0 && notifController != null)
+                        TextButton(
+                          onPressed: notifController.markAllAsRead,
+                          child: const Text('Tandai semua dibaca'),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  if (items.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 28),
+                      child: Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 52,
+                              height: 52,
+                              decoration: BoxDecoration(
+                                color: palette.primarySoft,
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(
+                                Icons.notifications_off_outlined,
+                                color: palette.primary,
+                                size: 26,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              'Belum ada notifikasi untuk $roleLabel',
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                                color: palette.textPrimary,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Pembaruan operasional dan pesan masuk akan muncul di sini.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: palette.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                  else
+                    Flexible(
+                      child: ListView.separated(
+                        shrinkWrap: true,
+                        itemCount: items.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 8),
+                        itemBuilder: (_, index) {
+                          final item = items[index];
+                          final catColor = item.category.colorFor(palette);
+                          final catBg = item.category.softColorFor(palette);
+                          return Material(
+                            color: item.isRead
+                                ? palette.surface
+                                : palette.primarySoft.withValues(alpha: 0.35),
+                            borderRadius: BorderRadius.circular(14),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(14),
+                              onTap: () {
+                                notifController?.markAsRead(item.id);
+                                Navigator.of(sheetContext).pop();
+                                context.go(item.targetRoute);
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(color: palette.border),
+                                ),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Container(
+                                      width: 38,
+                                      height: 38,
+                                      decoration: BoxDecoration(
+                                        color: catBg,
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                      child: Icon(
+                                        item.category.icon,
+                                        color: catColor,
+                                        size: 20,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Row(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Expanded(
+                                                child: Text(
+                                                  item.title,
+                                                  style: TextStyle(
+                                                    fontSize: 13.5,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: palette.textPrimary,
+                                                  ),
+                                                ),
+                                              ),
+                                              const SizedBox(width: 8),
+                                              Text(
+                                                _formatRelativeTime(
+                                                  item.createdAt,
+                                                ),
+                                                style: TextStyle(
+                                                  fontSize: 11,
+                                                  color: palette.textMuted,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 3),
+                                          Text(
+                                            item.body,
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 12.5,
+                                              color: palette.textSecondary,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    if (!item.isRead) ...[
+                                      const SizedBox(width: 8),
+                                      Container(
+                                        width: 8,
+                                        height: 8,
+                                        margin: const EdgeInsets.only(top: 5),
+                                        decoration: const BoxDecoration(
+                                          color: Color(0xFFDC2626),
+                                          shape: BoxShape.circle,
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
+  }
+
+  String _formatRelativeTime(DateTime time) {
+    final now = DateTime.now();
+    final diff = now.difference(time);
+    if (diff.inMinutes < 2) return 'Baru saja';
+    if (diff.inMinutes < 60) return '${diff.inMinutes} mnt lalu';
+    final isToday =
+        now.year == time.year && now.month == time.month && now.day == time.day;
+    if (isToday) return 'Hari ini';
+    return DateFormatter.formatFullDate(time);
   }
 }
 

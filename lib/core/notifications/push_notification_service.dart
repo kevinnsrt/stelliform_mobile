@@ -29,6 +29,9 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
 typedef NotificationNavigateCallback =
     void Function(String route, Map<String, dynamic> data);
 
+/// Callback invoked when an FCM message arrives while the app is in foreground.
+typedef ForegroundMessageCallback = void Function(RemoteMessage message);
+
 /// Centralized Firebase & FCM setup, permission, token, and message handling.
 class PushNotificationService {
   PushNotificationService._();
@@ -58,6 +61,7 @@ class PushNotificationService {
   StreamSubscription<RemoteMessage>? _onMessageSub;
   StreamSubscription<RemoteMessage>? _onMessageOpenedSub;
   NotificationNavigateCallback? _onNavigate;
+  ForegroundMessageCallback? _onForegroundMessage;
   (String route, Map<String, dynamic> data)? _pendingNavigation;
   ApiClient? _apiClient;
   bool Function()? _isAuthenticated;
@@ -99,6 +103,11 @@ class PushNotificationService {
     } catch (e) {
       debugPrint('[FCM] Initialization skipped (safe fallback): $e');
     }
+  }
+
+  /// Updates the foreground message listener for in-app notification feed sync.
+  void setForegroundMessageHandler(ForegroundMessageCallback? handler) {
+    _onForegroundMessage = handler;
   }
 
   /// Updates the navigation handler (e.g. once GoRouter is mounted).
@@ -304,6 +313,8 @@ class PushNotificationService {
   }
 
   Future<void> _showForegroundBanner(RemoteMessage message) async {
+    _onForegroundMessage?.call(message);
+
     final notification = message.notification;
     if (notification == null) return;
 
