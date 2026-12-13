@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:stelliform_mobile/core/network/api_client.dart';
+import 'package:stelliform_mobile/core/notifications/push_notification_service.dart';
 import 'package:stelliform_mobile/features/auth/data/auth_models.dart';
 import 'package:stelliform_mobile/features/auth/data/auth_repository.dart';
 
@@ -57,6 +60,13 @@ class AuthController extends ChangeNotifier {
       final restored = await _repository.restoreSession();
       if (restored != null) {
         _session = restored;
+        if (!restored.isDemoSession && _repository.enableRemoteSync) {
+          unawaited(
+            PushNotificationService.instance.registerDeviceToken(
+              userId: restored.user.id,
+            ),
+          );
+        }
       }
     } finally {
       _isRestoring = false;
@@ -73,6 +83,13 @@ class AuthController extends ChangeNotifier {
 
     try {
       _session = await _repository.login(email: email, password: password);
+      if (!(_session?.isDemoSession ?? true) && _repository.enableRemoteSync) {
+        unawaited(
+          PushNotificationService.instance.registerDeviceToken(
+            userId: _session?.user.id,
+          ),
+        );
+      }
       return true;
     } on ApiException catch (error) {
       _lastException = error;
@@ -110,6 +127,10 @@ class AuthController extends ChangeNotifier {
   /// Clears the active session (and revokes backend token when applicable).
   Future<void> logout({bool fromUnauthorized = false}) async {
     final wasDemo = _session?.isDemoSession ?? true;
+    if (!fromUnauthorized && !wasDemo && _repository.enableRemoteSync) {
+      await PushNotificationService.instance.unregisterDeviceToken();
+    }
+
     _session = null;
     _errorMessage = fromUnauthorized
         ? 'Sesi Anda telah berakhir. Silakan login kembali.'

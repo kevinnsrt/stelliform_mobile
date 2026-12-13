@@ -6,6 +6,8 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:stelliform_mobile/app/config/routes.dart';
+import 'package:stelliform_mobile/core/network/api_client.dart';
+import 'package:stelliform_mobile/core/network/api_endpoints.dart';
 import 'package:stelliform_mobile/firebase_options.dart';
 
 /// Top-level background FCM handler invoked in its own isolate.
@@ -57,6 +59,8 @@ class PushNotificationService {
   StreamSubscription<RemoteMessage>? _onMessageOpenedSub;
   NotificationNavigateCallback? _onNavigate;
   (String route, Map<String, dynamic> data)? _pendingNavigation;
+  ApiClient? _apiClient;
+  bool Function()? _isAuthenticated;
 
   bool _initialized = false;
   String? _currentToken;
@@ -107,6 +111,15 @@ class PushNotificationService {
     }
   }
 
+  /// Attaches [ApiClient] and auth state reader for backend token synchronization.
+  void attachClient(
+    ApiClient apiClient, {
+    required bool Function() isAuthenticated,
+  }) {
+    _apiClient = apiClient;
+    _isAuthenticated = isAuthenticated;
+  }
+
   /// Requests OS notification permissions (iOS/macOS and Android 13+).
   Future<NotificationSettings?> requestPermission() async {
     if (Firebase.apps.isEmpty) return null;
@@ -139,19 +152,46 @@ class PushNotificationService {
     }
   }
 
-  /// Placeholder: sends the FCM device token to the backend upon user login.
-  ///
-  /// shortcut: backend FCM token endpoint is not yet defined; wire ApiClient call here when ready.
+  /// Sends the FCM device token to the backend when a user session is active.
   Future<void> registerDeviceToken({String? userId}) async {
     final token = await getToken();
     if (token == null || token.isEmpty) return;
-    debugPrint('[FCM] Ready to sync token for user=$userId');
+
+    final client = _apiClient;
+    if (client == null) {
+      debugPrint('[FCM] Ready to sync token for user=$userId (client not attached)');
+      return;
+    }
+
+    try {
+      await client.post<Map<String, dynamic>>(
+        ApiEndpoints.fcmToken,
+        data: {
+          'fcm_token': token,
+          'device_type': defaultTargetPlatform.name,
+        },
+      );
+      debugPrint('[FCM] Token synced for user=$userId');
+    } catch (e) {
+      debugPrint('[FCM] Failed to sync token to backend: $e');
+    }
   }
 
-  /// Placeholder: removes/invalidates the FCM device token upon user logout.
-  ///
-  /// shortcut: backend FCM token delete endpoint is not yet defined; wire ApiClient call here when ready.
+  /// Removes the FCM device token from backend and Firebase upon user logout.
   Future<void> unregisterDeviceToken() async {
+    final client = _apiClient;
+    final tokenToDelete = _currentToken;
+    if (client != null) {
+      try {
+        await client.delete<Map<String, dynamic>>(
+          ApiEndpoints.fcmToken,
+          data: tokenToDelete != null ? {'fcm_token': tokenToDelete} : null,
+        );
+      } catch (e) {
+        debugPrint('[FCM] Failed to delete token on backend: $e');
+      }
+    }
+
     if (Firebase.apps.isEmpty) return;
     try {
       await FirebaseMessaging.instance.unregister();
@@ -165,7 +205,13 @@ class PushNotificationService {
   static String? parseTargetRoute(Map<String, dynamic> data) {
     final explicitRoute = data['target_route']?.toString().trim();
     if (explicitRoute != null && explicitRoute.startsWith('/')) {
-      return explicitRoute;
+      return switch (explicitRoute) {
+        '/scm/deliveries' => AppRoutes.deliveryDispatch,
+        '/finance' => AppRoutes.financeProcurement,
+        '/owner' => AppRoutes.ownerProcurement,
+        '/finance/payroll-history' => AppRoutes.myPayrollHistory,
+        _ => explicitRoute,
+      };
     }
 
     switch (data['type']?.toString().trim()) {
@@ -173,11 +219,18 @@ class PushNotificationService {
         return AppRoutes.deliveryDispatch;
       case 'delivery_verify':
       case 'procurement_finance':
+      case 'procurement_received':
+      case 'procurement_partial':
         return AppRoutes.financeProcurement;
       case 'procurement_owner_approval':
         return AppRoutes.ownerProcurement;
       case 'procurement_receive':
         return AppRoutes.procurement;
+      case 'opname_review':
+      case 'opname_result':
+        return AppRoutes.stockOpname;
+      case 'payroll_paid':
+        return AppRoutes.myPayrollHistory;
       default:
         return null;
     }
@@ -219,7 +272,9 @@ class PushNotificationService {
     _registeredSub = FirebaseMessaging.instance.onRegistered.listen((token) {
       _currentToken = token;
       debugPrint('[FCM] Device registered/refreshed');
-      // Wire backend token sync here when user session is active.
+      if (_isAuthenticated?.call() == true) {
+        unawaited(registerDeviceToken());
+      }
     });
 
     await _unregisteredSub?.cancel();

@@ -12,6 +12,7 @@ abstract final class ApiEndpoints {
   static const String logout = '/auth/logout';
   static const String currentUser = '/auth/me';
   static const String changePassword = '/auth/password';
+  static const String fcmToken = '/auth/fcm-token';
 
   // 2. Master Produk & Kategori
   static const String products = '/stok';

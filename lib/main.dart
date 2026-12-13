@@ -84,6 +84,7 @@ class _DobrakMandiriAppState extends State<DobrakMandiriApp> {
   late final GoRouter _router;
 
   bool _handlingUnauthorized = false;
+  String? _pendingNotificationRoute;
 
   @override
   void initState() {
@@ -161,11 +162,40 @@ class _DobrakMandiriAppState extends State<DobrakMandiriApp> {
       navigatorKey: _navigatorKey,
     );
 
+    PushNotificationService.instance.attachClient(
+      _apiClient,
+      isAuthenticated: () => _authController.isRemoteSession,
+    );
+    _authController.addListener(_flushPendingNotificationRoute);
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       PushNotificationService.instance.setNavigationHandler((route, _) {
-        _router.go(route);
+        _navigateFromNotification(route);
       });
+    });
+  }
+
+  void _navigateFromNotification(String route) {
+    final user = _authController.currentUser;
+    if (user == null) {
+      if (_authController.isRestoring) {
+        _pendingNotificationRoute = route;
+      }
+      return;
+    }
+    if (!user.isActive || !RbacGuard.canAccess(user.role, route)) return;
+    _router.go(route);
+  }
+
+  void _flushPendingNotificationRoute() {
+    final pending = _pendingNotificationRoute;
+    if (pending == null || _authController.isRestoring) return;
+    _pendingNotificationRoute = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _navigateFromNotification(pending);
+      }
     });
   }
 
@@ -211,6 +241,7 @@ class _DobrakMandiriAppState extends State<DobrakMandiriApp> {
 
   @override
   void dispose() {
+    _authController.removeListener(_flushPendingNotificationRoute);
     PushNotificationService.instance.setNavigationHandler(null);
     _router.dispose();
     _ownerController.dispose();
