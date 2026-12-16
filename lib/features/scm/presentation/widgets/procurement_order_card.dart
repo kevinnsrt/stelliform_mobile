@@ -90,10 +90,12 @@ class ProcurementOrderCard extends StatelessWidget {
     required this.order,
     super.key,
     this.footerActions,
+    this.showPrices = true,
   });
 
   final ProcurementOrderModel order;
   final Widget? footerActions;
+  final bool showPrices;
 
   @override
   Widget build(BuildContext context) {
@@ -196,35 +198,39 @@ class ProcurementOrderCard extends StatelessWidget {
                           children: [
                             Expanded(
                               child: Text(
-                                item.perkiraanHarga > 0
-                                    ? '${item.formattedQuantity} × ${CurrencyFormatter.formatIdr(item.perkiraanHarga)}'
-                                    : '${item.formattedQuantity} × Harga belum diisi',
+                                !showPrices
+                                    ? item.formattedQuantity
+                                    : (item.perkiraanHarga > 0
+                                        ? '${item.formattedQuantity} × ${CurrencyFormatter.formatIdr(item.perkiraanHarga)}'
+                                        : '${item.formattedQuantity} × Harga belum diisi'),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontSize: 12,
-                                  color: item.perkiraanHarga > 0
+                                  color: (!showPrices || item.perkiraanHarga > 0)
                                       ? palette.textSecondary
                                       : palette.warning,
                                 ),
                               ),
                             ),
-                            const SizedBox(width: 8),
-                            Text(
-                              CurrencyFormatter.formatIdr(
-                                item.estimasiSubtotal,
+                            if (showPrices) ...[
+                              const SizedBox(width: 8),
+                              Text(
+                                CurrencyFormatter.formatIdr(
+                                  item.estimasiSubtotal,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: palette.textPrimary,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
                               ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w600,
-                                color: palette.textPrimary,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                            ),
+                            ],
                           ],
                         ),
                         if (item.jumlahDiterima > 0 ||
@@ -276,34 +282,36 @@ class ProcurementOrderCard extends StatelessWidget {
                     ),
                   ),
                 ),
-                Divider(height: 12, color: palette.border),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Estimasi Total (${order.totalItemCount} item)',
+                if (showPrices) ...[
+                  Divider(height: 12, color: palette.border),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Estimasi Total (${order.totalItemCount} item)',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: palette.textSecondary,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        CurrencyFormatter.formatIdr(order.totalEstimasi),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: palette.textSecondary,
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w800,
+                          color: palette.primary,
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
-                    ),
-                    Text(
-                      CurrencyFormatter.formatIdr(order.totalEstimasi),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w800,
-                        color: palette.primary,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ],
-                ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),

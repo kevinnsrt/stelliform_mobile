@@ -252,11 +252,11 @@ class PayrollRepository {
     return detailed;
   }
 
-  /// Executes payout disbursement (`POST /api/v1/finance/payroll/{id}/bayar`).
-  Future<PayrollModel> payPayroll(int id) async {
+  /// Executes Owner approval (`POST /api/v1/finance/payroll/{id}/approve`).
+  Future<PayrollModel> approvePayrollByOwner(int id) async {
     if (enableRemoteSync && _apiClient != null) {
       final res = await _apiClient.post<Map<String, dynamic>>(
-        ApiEndpoints.financePayrollPay(id),
+        ApiEndpoints.financePayrollApprove(id),
       );
       final data = ApiClient.unwrapData(res.data);
       if (data is Map<String, dynamic>) {
@@ -271,7 +271,32 @@ class PayrollRepository {
       throw StateError('Slip gaji #$id tidak ditemukan.');
     }
     final updated = _payrolls[idx].copyWith(
-      status: PayrollStatus.dibayar,
+      status: PayrollStatus.disetujuiOwner,
+    );
+    _payrolls[idx] = updated;
+    return updated;
+  }
+
+  /// Executes payout disbursement (`POST /api/v1/finance/payroll/{id}/cairkan`).
+  Future<PayrollModel> payPayroll(int id) async {
+    if (enableRemoteSync && _apiClient != null) {
+      final res = await _apiClient.post<Map<String, dynamic>>(
+        ApiEndpoints.financePayrollCairkan(id),
+      );
+      final data = ApiClient.unwrapData(res.data);
+      if (data is Map<String, dynamic>) {
+        final updated = PayrollModel.fromJson(data);
+        _upsertPayroll(updated);
+        return updated;
+      }
+    }
+
+    final idx = _payrolls.indexWhere((p) => p.id == id);
+    if (idx == -1) {
+      throw StateError('Slip gaji #$id tidak ditemukan.');
+    }
+    final updated = _payrolls[idx].copyWith(
+      status: PayrollStatus.dicairkan,
       tanggalDibayar: DateTime.now(),
     );
     _payrolls[idx] = updated;

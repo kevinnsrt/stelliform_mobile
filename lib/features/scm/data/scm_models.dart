@@ -111,14 +111,22 @@ class DeliveryLineItem {
   factory DeliveryLineItem.fromBackendJson(Map<String, dynamic> json) {
     final produk = json['produk'] as Map<String, dynamic>?;
     final qty = (json['jumlah'] as num?)?.toInt() ?? 1;
-    final unit = (produk?['satuan'] as String? ?? 'unit').trim();
+    final unit = (json['satuan'] ?? produk?['satuan'] ?? 'unit')
+        .toString()
+        .trim();
+    final rawName =
+        (json['nama_produk'] ??
+                json['nama_produk_snapshot'] ??
+                produk?['nama_produk'] ??
+                '')
+            .toString()
+            .trim();
     return DeliveryLineItem(
       detailId: (json['id_detail'] as num?)?.toInt(),
       productId: (json['id_produk'] as num?)?.toInt(),
       statusBarang: json['status_barang'] as String?,
-      productName: (json['nama_produk'] ?? produk?['nama_produk'] ?? 'Material')
-          .toString(),
-      quantityLabel: '$qty $unit',
+      productName: rawName.isEmpty ? 'Material' : rawName,
+      quantityLabel: '$qty ${unit.isEmpty ? 'unit' : unit}',
     );
   }
 }

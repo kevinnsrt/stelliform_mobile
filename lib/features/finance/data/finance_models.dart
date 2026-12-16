@@ -86,15 +86,25 @@ class ExpenseEntry {
   /// Hydrates an operational expense entry from `/api/v1/finance/pengeluaran` JSON.
   factory ExpenseEntry.fromJson(Map<String, dynamic> json) {
     final pencatat = json['pencatat'] as Map<String, dynamic>?;
+    final parsedTanggal = DateTime.tryParse(
+      json['tanggal'] as String? ?? '',
+    )?.toLocal();
+    final parsedCreated = DateTime.tryParse(
+      json['created_at'] as String? ?? '',
+    )?.toLocal();
+    final resolvedDate = (parsedTanggal != null &&
+            !(parsedTanggal.hour == 0 &&
+                parsedTanggal.minute == 0 &&
+                parsedTanggal.second == 0 &&
+                parsedCreated != null))
+        ? parsedTanggal
+        : (parsedCreated ?? parsedTanggal ?? DateTime.now());
     return ExpenseEntry(
       id: (json['id'] ?? '').toString(),
       title: (json['deskripsi'] ?? json['title'] ?? '').toString(),
       category: ExpenseCategory.fromBackend(json['kategori'] as String?),
       amount: _parseFinanceDouble(json['nominal'] ?? json['amount']),
-      date:
-          DateTime.tryParse(json['tanggal'] as String? ?? '') ??
-          DateTime.tryParse(json['created_at'] as String? ?? '') ??
-          DateTime.now(),
+      date: resolvedDate,
       recordedBy: (pencatat?['name'] ?? json['recorded_by'] ?? 'Finance')
           .toString(),
       notes: (json['keterangan'] ?? json['notes'] ?? '').toString(),

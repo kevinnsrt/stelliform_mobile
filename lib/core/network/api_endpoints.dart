@@ -121,7 +121,11 @@ abstract final class ApiEndpoints {
   static const String financePayrollGenerate = '/finance/payroll/generate';
   static const String payrollIncentivePreview =
       '/finance/payroll/preview-insentif';
+  static const String payrollIncentiveRate =
+      '/finance/payroll/tarif-insentif';
   static String financePayrollById(int id) => '/finance/payroll/$id';
+  static String financePayrollApprove(int id) => '/finance/payroll/$id/approve';
+  static String financePayrollCairkan(int id) => '/finance/payroll/$id/cairkan';
   static String financePayrollPay(int id) => '/finance/payroll/$id/bayar';
   static const String userPayrollHistory = '/user/payroll/history';
 

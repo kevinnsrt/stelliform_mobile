@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 import 'package:stelliform_mobile/app/config/app_colors.dart';
 import 'package:stelliform_mobile/app/config/routes.dart';
 import 'package:stelliform_mobile/app/utils/currency_formatter.dart';
+import 'package:stelliform_mobile/core/network/api_client.dart';
+import 'package:stelliform_mobile/core/network/api_endpoints.dart';
 import 'package:stelliform_mobile/core/widgets/app_surface_card.dart';
 import 'package:stelliform_mobile/core/widgets/custom_button.dart';
 import 'package:stelliform_mobile/core/widgets/custom_textfield.dart';
@@ -12,6 +14,7 @@ import 'package:stelliform_mobile/core/widgets/pill_filter_row.dart';
 import 'package:stelliform_mobile/core/widgets/role_dashboard_widgets.dart';
 import 'package:stelliform_mobile/core/widgets/status_pill_badge.dart';
 import 'package:stelliform_mobile/features/auth/controllers/auth_controller.dart';
+import 'package:stelliform_mobile/features/auth/data/auth_models.dart';
 import 'package:stelliform_mobile/features/finance/controllers/payroll_controller.dart';
 import 'package:stelliform_mobile/features/finance/data/models/payroll_model.dart';
 import 'package:stelliform_mobile/features/finance/presentation/screens/payroll_detail_sheet.dart';
@@ -26,13 +29,117 @@ class PayrollScreen extends StatefulWidget {
 }
 
 class _PayrollScreenState extends State<PayrollScreen> {
+  double? _incentiveRate;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       context.read<PayrollController>().fetchPayrolls();
+      _loadIncentiveRate();
     });
+  }
+
+  Future<void> _loadIncentiveRate() async {
+    try {
+      final res = await context.read<ApiClient>().get<Map<String, dynamic>>(
+        ApiEndpoints.payrollIncentiveRate,
+      );
+      final data = ApiClient.unwrapData(res.data);
+      if (mounted && data is Map<String, dynamic>) {
+        setState(() {
+          _incentiveRate =
+              (data['tarif_per_pengantaran'] as num?)?.toDouble() ?? 0;
+        });
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _showIncentiveRateDialog() async {
+    final rateController = TextEditingController(
+      text: (_incentiveRate ?? 0).round().toString(),
+    );
+    String? error;
+
+    final savedRate = await showDialog<double>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setModalState) => AlertDialog(
+          title: const Text('Atur Tarif Insentif Pengiriman'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Tarif ini dikalikan otomatis dengan jumlah pengantaran selesai per petugas saat membuat slip gaji.',
+                style: TextStyle(fontSize: 12.5),
+              ),
+              const SizedBox(height: 12),
+              CustomTextField(
+                controller: rateController,
+                label: 'Tarif Insentif per Antar (Rp)',
+                keyboardType: TextInputType.number,
+              ),
+              if (error != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  error!,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: AppColors.of(context).danger,
+                  ),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Batal'),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                final parsed = double.tryParse(rateController.text.trim());
+                if (parsed == null || parsed < 0) {
+                  setModalState(
+                    () => error = 'Masukkan nominal tarif yang valid (>= 0).',
+                  );
+                  return;
+                }
+                try {
+                  await this.context.read<ApiClient>().put<Map<String, dynamic>>(
+                    ApiEndpoints.payrollIncentiveRate,
+                    data: {'tarif_per_pengantaran': parsed},
+                  );
+                  if (dialogContext.mounted) {
+                    Navigator.of(dialogContext).pop(parsed);
+                  }
+                } on ApiException catch (e) {
+                  setModalState(() => error = e.detailedMessage);
+                } catch (_) {
+                  setModalState(
+                    () => error = 'Gagal menyimpan tarif insentif.',
+                  );
+                }
+              },
+              child: const Text('Simpan Tarif'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (savedRate != null && mounted) {
+      setState(() => _incentiveRate = savedRate);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Tarif insentif pengiriman diatur ke ${CurrencyFormatter.formatIdr(savedRate)}/antar.',
+          ),
+        ),
+      );
+    }
   }
 
   Future<void> _showGeneratePayrollDialog() async {
@@ -49,8 +156,48 @@ class _PayrollScreenState extends State<PayrollScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          'Draf slip ${created.nomorSlip} (${created.namaKaryawan}) berhasil dibuat.',
+          'Pengajuan slip ${created.nomorSlip} (${created.namaKaryawan}) dikirim ke Owner untuk persetujuan.',
         ),
+      ),
+    );
+  }
+
+  Future<void> _confirmAndApproveOwner(PayrollModel entry) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Konfirmasi Persetujuan Penggajian'),
+        content: Text(
+          'Setujui slip gaji ${entry.namaKaryawan} (${entry.nomorSlip}) sebesar ${CurrencyFormatter.formatIdr(entry.gajiBersih)} agar dapat dicairkan Finance?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Setujui'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+    final controller = context.read<PayrollController>();
+    final ok = await controller.approvePayroll(entry.id);
+    if (!mounted) return;
+    if (!ok) {
+      ApiErrorFeedback.showSnackBar(
+        context,
+        controller.lastException ?? controller.errorMessage,
+        fallbackMessage: 'Gagal menyetujui pengajuan penggajian.',
+      );
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Slip gaji ${entry.nomorSlip} disetujui Owner.'),
       ),
     );
   }
@@ -94,7 +241,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('Slip gaji ${entry.nomorSlip} berstatus DIBAYAR.'),
+        content: Text('Slip gaji ${entry.nomorSlip} berstatus DICAIRKAN.'),
       ),
     );
   }
@@ -102,6 +249,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
   @override
   Widget build(BuildContext context) {
     final controller = context.watch<PayrollController>();
+    final currentRole = context.watch<AuthController>().currentRole;
     final palette = AppColors.of(context);
     final entries = controller.payrolls;
     final currentYear = DateTime.now().year;
@@ -221,6 +369,55 @@ class _PayrollScreenState extends State<PayrollScreen> {
                 ),
               ),
               const SizedBox(height: 12),
+              if (currentRole == UserRole.finance ||
+                  currentRole == UserRole.owner) ...[
+                AppSurfaceCard(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.local_shipping_outlined,
+                        color: palette.primary,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Tarif Insentif Pengiriman',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: palette.textSecondary,
+                              ),
+                            ),
+                            Text(
+                              _incentiveRate == null
+                                  ? 'Memuat...'
+                                  : '${CurrencyFormatter.formatIdr(_incentiveRate!)} / pengantaran',
+                              style: TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w800,
+                                color: palette.textPrimary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      TextButton.icon(
+                        onPressed: _showIncentiveRateDialog,
+                        icon: const Icon(Icons.edit_outlined, size: 17),
+                        label: const Text('Atur Tarif'),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
               if (controller.errorMessage != null) ...[
                 ApiErrorBanner(
                   message: controller.errorMessage!,
@@ -450,15 +647,38 @@ class _PayrollScreenState extends State<PayrollScreen> {
                             ),
                           ],
                         ),
-                        if (!entry.isPaid) ...[
+                        if (currentRole == UserRole.owner &&
+                            entry.canOwnerApprove) ...[
+                          const SizedBox(height: 12),
+                          CustomButton(
+                            key: ValueKey('payroll_owner_approve_${entry.id}'),
+                            label: 'Setujui / Konfirmasi Penggajian',
+                            icon: Icons.verified_rounded,
+                            variant: CustomButtonVariant.executive,
+                            isLoading: controller.isSubmitting,
+                            onPressed: () => _confirmAndApproveOwner(entry),
+                          ),
+                        ] else if (currentRole == UserRole.finance &&
+                            entry.canDisburse) ...[
                           const SizedBox(height: 12),
                           CustomButton(
                             key: ValueKey('payroll_pay_btn_${entry.id}'),
-                            label: 'Proses Bayar / Cairkan',
+                            label: 'Cairkan',
                             icon: Icons.check_circle_outline_rounded,
                             variant: CustomButtonVariant.executive,
                             isLoading: controller.isSubmitting,
                             onPressed: () => _confirmAndPay(entry),
+                          ),
+                        ] else if (currentRole == UserRole.finance &&
+                            !entry.isPaid) ...[
+                          const SizedBox(height: 10),
+                          Text(
+                            'Menunggu konfirmasi Owner sebelum dapat dicairkan.',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: palette.warning,
+                            ),
                           ),
                         ],
                       ],

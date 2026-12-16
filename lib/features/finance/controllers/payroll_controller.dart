@@ -251,7 +251,35 @@ class PayrollController extends ChangeNotifier {
     }
   }
 
-  /// Executes payout (`POST /api/v1/finance/payroll/{id}/bayar`), setting status to `DIBAYAR`.
+  /// Approves payroll slip as Owner (`POST /api/v1/finance/payroll/{id}/approve`).
+  Future<bool> approvePayroll(int id) async {
+    _isSubmitting = true;
+    _errorMessage = null;
+    _lastException = null;
+    notifyListeners();
+
+    try {
+      await _repository.approvePayrollByOwner(id);
+      _visiblePayrolls = await _repository.fetchPayrolls(
+        month: _filterMonth,
+        year: _filterYear,
+        status: _filterStatus,
+      );
+      return true;
+    } on ApiException catch (error) {
+      _lastException = error;
+      _errorMessage = error.detailedMessage;
+      return false;
+    } catch (_) {
+      _errorMessage = 'Gagal menyetujui pengajuan penggajian.';
+      return false;
+    } finally {
+      _isSubmitting = false;
+      notifyListeners();
+    }
+  }
+
+  /// Executes payout (`POST /api/v1/finance/payroll/{id}/cairkan`), setting status to `DICAIRKAN`.
   Future<bool> payPayroll(int id) async {
     _isSubmitting = true;
     _errorMessage = null;

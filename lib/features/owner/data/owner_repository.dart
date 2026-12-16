@@ -107,11 +107,12 @@ class OwnerRepository {
               ? '${parts[2]}/${parts[1]}'
               : rawDate;
           final omzet = (day['omzet'] as num?)?.toDouble() ?? 0;
-          final transportCost = (day['biaya_angkut'] as num?)?.toDouble() ?? 0;
+          final hpp = (day['hpp'] as num?)?.toDouble() ?? 0;
+          final opex = (day['pengeluaran_operasional'] as num?)?.toDouble() ?? 0;
           return RevenueTrendPoint(
             label: shortDate,
             revenue: omzet,
-            expense: (omzet * 0.72) + transportCost,
+            expense: hpp + opex,
           );
         })
         .toList(growable: false);
@@ -166,6 +167,26 @@ class OwnerRepository {
   OwnerDashboardSnapshot fetchSnapshot(AnalyticsPeriod period) {
     final cached = _remoteSnapshots[period];
     if (cached != null) return cached;
+
+    if (enableRemoteSync) {
+      return OwnerDashboardSnapshot(
+        period: period,
+        grossRevenue: 0,
+        netProfit: 0,
+        netMarginPercent: 0,
+        revenueGrowthPercent: 0,
+        totalTransactions: 0,
+        pendingDeliveries: 0,
+        inTransitDeliveries: 0,
+        deliveredCount: 0,
+        lowStockProducts: const [],
+        revenueTrend: const [
+          RevenueTrendPoint(label: 'Hari Ini', revenue: 0, expense: 0),
+        ],
+        paymentBreakdown: const [],
+        lastUpdated: DateTime.now(),
+      );
+    }
 
     final pnl = _financeRepository.computePnlSummary(periodLabel: period.label);
     final receipts = _cashierRepository.getReceipts();
@@ -249,13 +270,8 @@ class OwnerRepository {
       ),
       PaymentShare(
         method: PaymentMethod.qris,
-        amount: totalRev * 0.20,
-        percentage: 20,
-      ),
-      PaymentShare(
-        method: PaymentMethod.tempo,
-        amount: totalRev * 0.15,
-        percentage: 15,
+        amount: totalRev * 0.35,
+        percentage: 35,
       ),
     ];
 

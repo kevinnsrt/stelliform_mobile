@@ -14,6 +14,7 @@ import 'package:stelliform_mobile/features/auth/controllers/auth_controller.dart
 import 'package:stelliform_mobile/features/auth/data/auth_models.dart';
 import 'package:stelliform_mobile/features/scm/controllers/scm_controller.dart';
 import 'package:stelliform_mobile/features/scm/data/scm_models.dart';
+import 'package:stelliform_mobile/features/scm/presentation/widgets/delivery_pod_sheet.dart';
 
 /// Bottom sheet showing delivery details, framed Proof of Delivery (POD) photo
 /// and signature preview cards when `DELIVERED`, and Finance verification action.
@@ -230,6 +231,12 @@ class DeliveryDetailSheet extends StatelessWidget {
                   title: 'Informasi Pengiriman',
                   children: [
                     _InfoRow('Pelanggan', current.customerName),
+                    _InfoRow(
+                      'Nama Penerima',
+                      (current.receiverName?.trim().isNotEmpty ?? false)
+                          ? current.receiverName!
+                          : current.customerName,
+                    ),
                     _InfoRow('Telepon', current.customerPhone),
                     _InfoRow('Alamat Tujuan', current.destinationAddress),
                     _InfoRow(
@@ -418,6 +425,30 @@ class DeliveryDetailSheet extends StatelessWidget {
                           ? null
                           : () => _verify(context, current),
                     ),
+                ],
+                if (!isFinance && !isDelivered) ...[
+                  const SizedBox(height: 16),
+                  CustomButton(
+                    key: ValueKey('gudang_upload_pod_${current.id}'),
+                    label: 'Unggah Bukti Serah Terima (POD)',
+                    icon: Icons.upload_file_rounded,
+                    variant: CustomButtonVariant.executive,
+                    onPressed: () async {
+                      final saved = await DeliveryPodSheet.show(
+                        context,
+                        current,
+                      );
+                      if (saved == true && context.mounted) {
+                        await scm.loadWarehouseData(
+                          includeInventory: false,
+                          includeOpname: false,
+                        );
+                        if (context.mounted) {
+                          Navigator.of(context).maybePop();
+                        }
+                      }
+                    },
+                  ),
                 ],
               ],
             ),

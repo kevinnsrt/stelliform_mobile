@@ -392,6 +392,20 @@ class CashierController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Sets cart line quantity directly (validated >= 1 and <= available stock when tracked).
+  void setQuantity(String itemKey, double quantity) {
+    final index = _cart.indexWhere((item) => item.key == itemKey);
+    if (index == -1) return;
+    final current = _cart[index];
+    final maxStock = current.product.availableStock;
+    var clamped = quantity < 1 ? 1.0 : quantity;
+    if (maxStock > 0 && clamped > maxStock) {
+      clamped = maxStock;
+    }
+    _cart[index] = current.copyWith(quantity: clamped);
+    notifyListeners();
+  }
+
   /// Decrements cart line quantity, removing the item if quantity reaches zero.
   void decrementQuantity(String itemKey) {
     final index = _cart.indexWhere((item) => item.key == itemKey);

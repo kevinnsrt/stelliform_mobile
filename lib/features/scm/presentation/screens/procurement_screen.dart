@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:stelliform_mobile/app/config/app_colors.dart';
 import 'package:stelliform_mobile/app/config/routes.dart';
-import 'package:stelliform_mobile/app/utils/currency_formatter.dart';
 import 'package:stelliform_mobile/core/network/api_endpoints.dart';
 import 'package:stelliform_mobile/core/widgets/custom_button.dart';
 import 'package:stelliform_mobile/core/widgets/custom_textfield.dart';
@@ -85,8 +84,8 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
     SupplierModel? selectedSupplier;
     SupplierModel? poSupplier;
     ProductItem? selectedProduct;
+    var productSearchKey = 0;
     final qtyController = TextEditingController();
-    final priceController = TextEditingController();
     final alasanController = TextEditingController();
     final draftItems = <ProcurementItemModel>[];
     String? formError;
@@ -118,16 +117,17 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
               return;
             }
             final qty = double.tryParse(qtyController.text.trim()) ?? 0;
-            final price = double.tryParse(priceController.text.trim()) ?? 0;
-            if (qty <= 0 || price <= 0) {
+            if (qty <= 0) {
               setModalState(() {
-                formError = 'Kuantitas dan estimasi harga harus lebih dari 0.';
+                formError = 'Kuantitas harus lebih dari 0.';
               });
               return;
             }
+            final autoPrice = product.costPrice ?? 0;
             setModalState(() {
               formError = null;
               poSupplier = activeSupplier;
+              selectedSupplier = activeSupplier;
               draftItems.add(
                 ProcurementItemModel(
                   idProduk: product.id,
@@ -135,20 +135,14 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
                   sku: product.sku,
                   satuan: product.rawUnitLabel ?? product.baseUnit.label,
                   jumlahDiminta: qty,
-                  perkiraanHarga: price,
+                  perkiraanHarga: autoPrice,
                 ),
               );
-              selectedSupplier = null;
               selectedProduct = null;
+              productSearchKey++;
               qtyController.clear();
-              priceController.clear();
             });
           }
-
-          final draftTotal = draftItems.fold<double>(
-            0,
-            (sum, i) => sum + i.estimasiSubtotal,
-          );
 
           return Container(
             decoration: BoxDecoration(
@@ -208,7 +202,7 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
                   const SizedBox(height: 14),
                   DropdownButtonFormField<SupplierModel>(
                     key: ValueKey(
-                      'po_supplier_${selectedSupplier?.id ?? 'empty'}',
+                      'po_supplier_${selectedSupplier?.id ?? 'empty'}_${draftItems.isNotEmpty}',
                     ),
                     initialValue: selectedSupplier,
                     isExpanded: true,
@@ -228,74 +222,121 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
                           ),
                         )
                         .toList(),
-                    onChanged: isSubmittingPo
+                    onChanged: (isSubmittingPo || draftItems.isNotEmpty)
                         ? null
                         : (value) {
                             setModalState(() => selectedSupplier = value);
                           },
                   ),
+                  if (draftItems.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      '1 PO hanya untuk 1 supplier. Hapus semua item di daftar jika ingin mengganti supplier.',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: palette.textSecondary,
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 12),
-                  DropdownButtonFormField<ProductItem>(
-                    key: ValueKey(
-                      'po_product_${selectedProduct?.id ?? 'empty'}',
-                    ),
-                    initialValue: selectedProduct,
-                    isExpanded: true,
-                    hint: const Text('Pilih Produk Material'),
-                    decoration: const InputDecoration(
-                      labelText: 'Pilih Produk Material',
-                    ),
-                    items: catalogProducts
-                        .map(
-                          (p) => DropdownMenuItem(
-                            value: p,
-                            child: Text(
-                              '${p.name} (${p.rawUnitLabel ?? p.baseUnit.label})',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                  Autocomplete<ProductItem>(
+                    key: ValueKey('po_product_search_$productSearchKey'),
+                    displayStringForOption: (p) =>
+                        '${p.name} (${p.sku})',
+                    optionsBuilder: (textEditingValue) {
+                      final query = textEditingValue.text.trim().toLowerCase();
+                      if (query.isEmpty) {
+                        return catalogProducts.take(15);
+                      }
+                      return catalogProducts.where(
+                        (p) =>
+                            p.name.toLowerCase().contains(query) ||
+                            p.sku.toLowerCase().contains(query),
+                      );
+                    },
+                    onSelected: (value) {
+                      setModalState(() {
+                        selectedProduct = value;
+                      });
+                    },
+                    fieldViewBuilder: (
+                      context,
+                      textController,
+                      focusNode,
+                      onFieldSubmitted,
+                    ) {
+                      return TextFormField(
+                        controller: textController,
+                        focusNode: focusNode,
+                        enabled: !isSubmittingPo,
+                        decoration: InputDecoration(
+                          labelText: 'Cari Produk Material (Nama / SKU)',
+                          hintText: 'Ketik nama barang atau kode SKU...',
+                          prefixIcon: const Icon(Icons.search_rounded),
+                          suffixIcon: textController.text.isNotEmpty
+                              ? IconButton(
+                                  icon: const Icon(Icons.clear_rounded),
+                                  onPressed: () {
+                                    textController.clear();
+                                    setModalState(() {
+                                      selectedProduct = null;
+                                    });
+                                  },
+                                )
+                              : null,
+                        ),
+                      );
+                    },
+                    optionsViewBuilder: (context, onSelected, options) {
+                      return Align(
+                        alignment: Alignment.topLeft,
+                        child: Material(
+                          elevation: 4,
+                          borderRadius: BorderRadius.circular(12),
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(
+                              maxHeight: 220,
+                              maxWidth: 420,
+                            ),
+                            child: ListView.separated(
+                              padding: EdgeInsets.zero,
+                              shrinkWrap: true,
+                              itemCount: options.length,
+                              separatorBuilder: (_, _) =>
+                                  const Divider(height: 1),
+                              itemBuilder: (context, index) {
+                                final p = options.elementAt(index);
+                                return ListTile(
+                                  dense: true,
+                                  title: Text(
+                                    p.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  subtitle: Text(
+                                    '${p.sku} • Stok: ${p.baseUnit.formatQuantity(p.availableStock)}',
+                                    style: const TextStyle(fontSize: 11.5),
+                                  ),
+                                  onTap: () => onSelected(p),
+                                );
+                              },
                             ),
                           ),
-                        )
-                        .toList(),
-                    onChanged: isSubmittingPo
-                        ? null
-                        : (value) {
-                            setModalState(() {
-                              selectedProduct = value;
-                              if (value != null) {
-                                priceController.text =
-                                    (value.costPrice ??
-                                            (value.defaultOption.price * 0.8))
-                                        .round()
-                                        .toString();
-                              } else {
-                                priceController.clear();
-                              }
-                            });
-                          },
+                        ),
+                      );
+                    },
                   ),
                   const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: CustomTextField(
-                          controller: qtyController,
-                          label:
-                              'Kuantitas (${selectedProduct?.rawUnitLabel ?? selectedProduct?.baseUnit.label ?? 'Unit'})',
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: CustomTextField(
-                          controller: priceController,
-                          label: 'Estimasi Harga (Rp)',
-                          keyboardType: TextInputType.number,
-                        ),
-                      ),
-                    ],
+                  CustomTextField(
+                    controller: qtyController,
+                    label:
+                        'Kuantitas (${selectedProduct?.rawUnitLabel ?? selectedProduct?.baseUnit.label ?? 'Unit'})',
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
                   ),
                   const SizedBox(height: 10),
                   OutlinedButton.icon(
@@ -346,15 +387,6 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
                                     ),
                                   ),
                                 ),
-                                Text(
-                                  CurrencyFormatter.formatIdr(
-                                    line.estimasiSubtotal,
-                                  ),
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: palette.textSecondary,
-                                  ),
-                                ),
                                 IconButton(
                                   tooltip: 'Hapus item dari PO',
                                   visualDensity: VisualDensity.compact,
@@ -364,23 +396,17 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
                                     color: palette.danger,
                                   ),
                                   onPressed: () {
-                                    setModalState(
-                                      () => draftItems.removeAt(idx),
-                                    );
+                                    setModalState(() {
+                                      draftItems.removeAt(idx);
+                                      if (draftItems.isEmpty) {
+                                        poSupplier = null;
+                                      }
+                                    });
                                   },
                                 ),
                               ],
                             );
                           }),
-                          Divider(height: 12, color: palette.border),
-                          Text(
-                            'Total Estimasi PO: ${CurrencyFormatter.formatIdr(draftTotal)}',
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w700,
-                              color: palette.primary,
-                            ),
-                          ),
                         ],
                       ),
                     ),
@@ -834,6 +860,7 @@ class _ProcurementScreenState extends State<ProcurementScreen> {
                           padding: const EdgeInsets.only(bottom: 12),
                           child: ProcurementOrderCard(
                             order: order,
+                            showPrices: false,
                             footerActions:
                                 (order.status == ProcurementStatus.disetujui ||
                                     order.status ==

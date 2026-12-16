@@ -22,9 +22,11 @@ import 'package:stelliform_mobile/features/finance/presentation/screens/expense_
 import 'package:stelliform_mobile/features/finance/presentation/screens/finance_procurement_screen.dart';
 import 'package:stelliform_mobile/features/finance/presentation/screens/payroll_screen.dart';
 import 'package:stelliform_mobile/features/finance/presentation/screens/pnl_report_screen.dart';
+import 'package:stelliform_mobile/features/master/presentation/screens/product_master_screen.dart';
 import 'package:stelliform_mobile/features/owner/presentation/screens/customer_management_screen.dart';
 import 'package:stelliform_mobile/features/owner/presentation/screens/owner_dashboard_screen.dart';
 import 'package:stelliform_mobile/features/owner/presentation/screens/owner_procurement_screen.dart';
+import 'package:stelliform_mobile/features/owner/presentation/screens/store_settings_screen.dart';
 import 'package:stelliform_mobile/features/owner/presentation/screens/supplier_management_screen.dart';
 import 'package:stelliform_mobile/features/owner/presentation/screens/user_management_screen.dart';
 import 'package:stelliform_mobile/features/scm/presentation/screens/delivery_dispatch_screen.dart';
@@ -55,6 +57,7 @@ abstract final class AppRoutes {
   static const String payroll = '/finance/payroll';
   static const String pnlReport = '/finance/pnl-report';
   static const String financeProcurement = '/finance/procurement';
+  static const String productMaster = '/master/products';
   static const String myPayrollHistory = '/user/payroll-history';
 
   // Owner executive module
@@ -63,6 +66,7 @@ abstract final class AppRoutes {
   static const String supplierManagement = '/owner/suppliers';
   static const String customerManagement = '/owner/customers';
   static const String ownerProcurement = '/owner/procurement';
+  static const String storeSettings = '/owner/store-settings';
 }
 
 /// Metadata entry describing an authorized navigation destination for drawer menus.
@@ -168,6 +172,18 @@ abstract final class RbacGuard {
       icon: Icons.payments_rounded,
     ),
     ErpRouteDestination(
+      path: AppRoutes.productMaster,
+      title: 'Master Data Produk',
+      groupLabel: 'Master Data',
+      icon: Icons.inventory_rounded,
+    ),
+    ErpRouteDestination(
+      path: AppRoutes.storeSettings,
+      title: 'Pengaturan Toko',
+      groupLabel: 'Owner',
+      icon: Icons.storefront_rounded,
+    ),
+    ErpRouteDestination(
       path: AppRoutes.beranda,
       title: 'Beranda Operasional',
       groupLabel: 'Karyawan',
@@ -213,6 +229,7 @@ abstract final class RbacGuard {
       AppRoutes.payroll,
       AppRoutes.pnlReport,
       AppRoutes.financeProcurement,
+      AppRoutes.productMaster,
       AppRoutes.myPayrollHistory,
     },
     UserRole.owner: {
@@ -223,6 +240,7 @@ abstract final class RbacGuard {
       AppRoutes.supplierManagement,
       AppRoutes.customerManagement,
       AppRoutes.ownerProcurement,
+      AppRoutes.storeSettings,
       AppRoutes.posCheckout,
       AppRoutes.receipt,
       AppRoutes.receiptHistory,
@@ -233,6 +251,7 @@ abstract final class RbacGuard {
       AppRoutes.payroll,
       AppRoutes.pnlReport,
       AppRoutes.financeProcurement,
+      AppRoutes.productMaster,
       AppRoutes.myPayrollHistory,
     },
   };
@@ -402,6 +421,16 @@ abstract final class AppRouter {
           path: AppRoutes.financeProcurement,
           name: 'finance_procurement',
           builder: (context, state) => const FinanceProcurementScreen(),
+        ),
+        GoRoute(
+          path: AppRoutes.productMaster,
+          name: 'product_master',
+          builder: (context, state) => const ProductMasterScreen(),
+        ),
+        GoRoute(
+          path: AppRoutes.storeSettings,
+          name: 'store_settings',
+          builder: (context, state) => const StoreSettingsScreen(),
         ),
         GoRoute(
           path: AppRoutes.ownerDashboard,

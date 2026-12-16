@@ -13,7 +13,11 @@ class CashierRepository {
   /// order submission, and receipt retrieval hit the Laravel REST API while
   /// keeping an in-memory synchronized snapshot for reactive UI filters.
   CashierRepository({ApiClient? apiClient, this.enableRemoteSync = true})
-    : _apiClient = apiClient;
+    : _apiClient = apiClient {
+    if (enableRemoteSync) {
+      _catalog.clear();
+    }
+  }
 
   final ApiClient? _apiClient;
 
@@ -269,7 +273,7 @@ class CashierRepository {
     );
   }
 
-  /// Fetches live product catalog from `GET /api/v1/stok` and caches it.
+  /// Fetches live product catalog from `GET /api/v1/stok` (all pages) and caches it.
   Future<List<ProductItem>> fetchProducts({
     String? search,
     int? categoryId,
@@ -279,25 +283,43 @@ class CashierRepository {
       return getProducts();
     }
 
-    final response = await _apiClient.get<Map<String, dynamic>>(
-      ApiEndpoints.products,
-      queryParameters: {
-        'per_page': 100,
-        if (search != null && search.trim().isNotEmpty) 'search': search.trim(),
-        if (categoryId != null) 'id_kategori': categoryId,
-        if (availableOnly) 'tersedia': 1,
-      },
-    );
+    final fetched = <ProductItem>[];
+    var page = 1;
+    var lastPage = 1;
 
-    final rawList = ApiClient.unwrapList(response.data);
-    final fetched = rawList.map(ProductItem.fromJson).toList(growable: false);
+    do {
+      final response = await _apiClient.get<Map<String, dynamic>>(
+        ApiEndpoints.products,
+        queryParameters: {
+          'per_page': 100,
+          'page': page,
+          if (search != null && search.trim().isNotEmpty)
+            'search': search.trim(),
+          if (categoryId != null) 'id_kategori': categoryId,
+          if (availableOnly) 'tersedia': 1,
+        },
+      );
+
+      final rawList = ApiClient.unwrapList(response.data);
+      fetched.addAll(rawList.map(ProductItem.fromJson));
+
+      final meta = response.data?['meta'];
+      if (meta is Map<String, dynamic> && meta['last_page'] is num) {
+        lastPage = (meta['last_page'] as num).toInt();
+      } else if (response.data?['last_page'] is num) {
+        lastPage = (response.data!['last_page'] as num).toInt();
+      } else {
+        lastPage = 1;
+      }
+      page++;
+    } while (page <= lastPage);
 
     if (search == null && categoryId == null && !availableOnly) {
       _catalog
         ..clear()
         ..addAll(fetched);
     }
-    return fetched;
+    return List.unmodifiable(fetched);
   }
 
   /// Looks up a single product by exact SKU via `GET /api/v1/stok/scan`.
@@ -788,6 +810,11 @@ class CashierRepository {
 
       if (!needsDelivery) {
         _deductLocalCatalog(receipt.items);
+      }
+      try {
+        await fetchProducts();
+      } catch (_) {
+        // Keep local deduction if background refresh fails.
       }
       _receipts.add(savedReceipt);
       return savedReceipt;

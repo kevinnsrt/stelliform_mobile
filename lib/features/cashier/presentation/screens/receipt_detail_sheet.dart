@@ -7,6 +7,7 @@ import 'package:stelliform_mobile/core/widgets/custom_button.dart';
 import 'package:stelliform_mobile/core/widgets/status_pill_badge.dart';
 import 'package:stelliform_mobile/features/cashier/data/models/transaction_model.dart';
 import 'package:stelliform_mobile/features/cashier/utils/whatsapp_receipt_helper.dart';
+import 'package:stelliform_mobile/features/owner/data/store_settings_store.dart';
 import 'package:stelliform_mobile/features/scm/data/pengiriman_model.dart';
 
 /// Opens an interactive, scrollable receipt detail modal bottom sheet for [transaction].
@@ -347,7 +348,7 @@ class _StoreHeader extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Stelliform by Dobrak Mandiri',
+                StoreSettingsStore.namaToko,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
@@ -358,7 +359,7 @@ class _StoreHeader extends StatelessWidget {
               ),
               const SizedBox(height: 2),
               Text(
-                'Jl. Raya Industri Bangunan No. 88, Surabaya',
+                StoreSettingsStore.alamatToko,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontSize: 12, color: palette.textSecondary),

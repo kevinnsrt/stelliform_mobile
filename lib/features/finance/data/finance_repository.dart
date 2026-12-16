@@ -3,7 +3,6 @@ import 'package:stelliform_mobile/core/network/api_endpoints.dart';
 import 'package:stelliform_mobile/features/cashier/data/cashier_models.dart';
 import 'package:stelliform_mobile/features/cashier/data/cashier_repository.dart';
 import 'package:stelliform_mobile/features/finance/data/finance_models.dart';
-import 'package:stelliform_mobile/features/finance/data/models/payroll_model.dart';
 import 'package:stelliform_mobile/features/finance/data/payroll_repository.dart';
 
 /// Repository fetching read-only Finance analytics (`/api/v1/finance/*`) and
@@ -233,11 +232,11 @@ class FinanceRepository {
     if (payrollRepo == null) return 0;
 
     final now = DateTime.now();
-    final paidSlips = await payrollRepo.fetchPayrolls(
+    final allSlips = await payrollRepo.fetchPayrolls(
       month: now.month,
       year: now.year,
-      status: PayrollStatus.dibayar.backendCode,
     );
+    final paidSlips = allSlips.where((slip) => slip.isPaid).toList();
     if (periodLabel == 'Bulan Ini') {
       return paidSlips.fold<double>(0, (sum, slip) => sum + slip.gajiBersih);
     }

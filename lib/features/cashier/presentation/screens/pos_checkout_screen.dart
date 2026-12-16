@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:stelliform_mobile/app/config/app_colors.dart';
 import 'package:stelliform_mobile/app/config/routes.dart';
 import 'package:stelliform_mobile/app/utils/currency_formatter.dart';
 import 'package:stelliform_mobile/app/utils/date_formatter.dart';
+import 'package:stelliform_mobile/core/network/api_client.dart';
 import 'package:stelliform_mobile/core/widgets/app_search_bar.dart';
 import 'package:stelliform_mobile/core/widgets/app_surface_card.dart';
 import 'package:stelliform_mobile/core/widgets/custom_button.dart';
@@ -11,10 +13,10 @@ import 'package:stelliform_mobile/core/widgets/custom_textfield.dart';
 import 'package:stelliform_mobile/core/widgets/erp_bottom_nav_bar.dart';
 import 'package:stelliform_mobile/core/widgets/loading_indicator.dart';
 import 'package:stelliform_mobile/core/widgets/pill_filter_row.dart';
-import 'package:stelliform_mobile/core/widgets/status_pill_badge.dart';
 import 'package:stelliform_mobile/features/auth/controllers/auth_controller.dart';
 import 'package:stelliform_mobile/features/cashier/controllers/cashier_controller.dart';
 import 'package:stelliform_mobile/features/cashier/data/cashier_models.dart';
+import 'package:stelliform_mobile/features/owner/data/store_settings_store.dart';
 import 'package:stelliform_mobile/features/scm/controllers/scm_controller.dart';
 
 /// Executive POS catalog & checkout screen supporting multi-unit building materials,
@@ -57,6 +59,7 @@ class _PosCheckoutScreenState extends State<PosCheckoutScreen>
       if (!mounted) return;
       if (context.read<AuthController>().isRemoteSession) {
         context.read<CashierController>().loadCatalog();
+        StoreSettingsStore.instance.load(context.read<ApiClient>());
       }
     });
   }
@@ -129,6 +132,9 @@ class _PosCheckoutScreenState extends State<PosCheckoutScreen>
           cashier.cashTendered;
       cashier.setCashTendered(parsedCash);
     }
+
+    final confirmed = await _showInvoiceConfirmationDialog(cashier);
+    if (!confirmed || !mounted) return;
 
     final receipt = await cashier.submitCheckout(
       cashierName: auth.currentUser?.name ?? 'Kasir',
@@ -273,6 +279,182 @@ class _PosCheckoutScreenState extends State<PosCheckoutScreen>
         },
       ),
     );
+  }
+
+  Future<bool> _showInvoiceConfirmationDialog(CashierController cashier) async {
+    final palette = AppColors.of(context);
+    final customerName = cashier.customerMode == CustomerSelectionMode.createNew
+        ? (_customerNameController.text.trim().isEmpty
+            ? 'Pelanggan Baru'
+            : _customerNameController.text.trim())
+        : (cashier.selectedCustomer?.name ?? 'Belum dipilih');
+
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Konfirmasi Invoice'),
+        content: SizedBox(
+          width: 420,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  StoreSettingsStore.namaToko.toUpperCase(),
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 14,
+                    color: palette.textPrimary,
+                  ),
+                ),
+                Text(
+                  StoreSettingsStore.alamatToko,
+                  style: TextStyle(fontSize: 12, color: palette.textSecondary),
+                ),
+                const Divider(height: 16),
+                _CheckoutTotalRow(label: 'Pelanggan', value: customerName),
+                _CheckoutTotalRow(
+                  label: 'Metode Bayar',
+                  value: cashier.paymentMethod == PaymentMethod.transfer
+                      ? 'Transfer (${cashier.selectedBank})'
+                      : cashier.paymentMethod.label,
+                ),
+                const Divider(height: 16),
+                ...cashier.cartItems.map(
+                  (item) => Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${item.product.name} (${item.unitOption.unit.formatQuantity(item.quantity)})',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: palette.textPrimary,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          CurrencyFormatter.formatIdr(item.subtotal),
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: palette.textPrimary,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const Divider(height: 16),
+                _CheckoutTotalRow(
+                  label: 'Subtotal',
+                  value: CurrencyFormatter.formatIdr(cashier.cartSubtotal),
+                ),
+                if (cashier.requiresDelivery && cashier.deliveryFee > 0)
+                  _CheckoutTotalRow(
+                    label: 'Biaya Angkut',
+                    value: CurrencyFormatter.formatIdr(cashier.deliveryFee),
+                  ),
+                _CheckoutTotalRow(
+                  label: 'Total Bayar',
+                  value: CurrencyFormatter.formatIdr(cashier.grandTotal),
+                ),
+                if (cashier.paymentMethod == PaymentMethod.cash) ...[
+                  _CheckoutTotalRow(
+                    label: 'Dibayar',
+                    value: CurrencyFormatter.formatIdr(cashier.cashTendered),
+                  ),
+                  _CheckoutTotalRow(
+                    label: 'Kembalian',
+                    value: CurrencyFormatter.formatIdr(cashier.cashChange),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Konfirmasi'),
+          ),
+        ],
+      ),
+    );
+    return result ?? false;
+  }
+
+  Future<void> _showEditQuantityDialog(CartItem item) async {
+    final maxStock = item.product.availableStock;
+    final initialQty = item.quantity % 1 == 0
+        ? item.quantity.toInt().toString()
+        : item.quantity.toStringAsFixed(1);
+    final controller = TextEditingController(text: initialQty);
+    String? errorText;
+
+    final newQty = await showDialog<double>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: Text('Ubah Jumlah • ${item.product.name}'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                controller: controller,
+                autofocus: true,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(
+                  labelText: 'Kuantitas (${item.unitOption.unit.label})',
+                  helperText: maxStock > 0
+                      ? 'Min 1 • Maks tersedia: ${item.product.baseUnit.formatQuantity(maxStock)}'
+                      : 'Minimal 1',
+                  errorText: errorText,
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Batal'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                final parsed = double.tryParse(controller.text.trim());
+                if (parsed == null || parsed < 1) {
+                  setDialogState(() => errorText = 'Minimal kuantitas adalah 1.');
+                  return;
+                }
+                if (maxStock > 0 && parsed > maxStock) {
+                  setDialogState(
+                    () => errorText =
+                        'Melebihi stok tersedia (${item.product.baseUnit.formatQuantity(maxStock)}).',
+                  );
+                  return;
+                }
+                Navigator.of(dialogContext).pop(parsed);
+              },
+              child: const Text('Simpan'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (newQty != null && mounted) {
+      context.read<CashierController>().setQuantity(item.key, newQty);
+    }
   }
 
   Future<void> _showCustomerPickerSheet(
@@ -636,6 +818,8 @@ class _PosCheckoutScreenState extends State<PosCheckoutScreen>
                         cashier.incrementQuantity(cashier.cartItems[i].key),
                     onDecrement: () =>
                         cashier.decrementQuantity(cashier.cartItems[i].key),
+                    onEditQuantity: () =>
+                        _showEditQuantityDialog(cashier.cartItems[i]),
                     onRemove: () =>
                         cashier.removeFromCart(cashier.cartItems[i].key),
                   ),
@@ -771,27 +955,38 @@ class _PosCheckoutScreenState extends State<PosCheckoutScreen>
                 ),
               ),
               const SizedBox(height: 10),
-              _MinimalPillChip(
-                key: const ValueKey('customer_mode_registered'),
-                label: 'Pelanggan Terdaftar',
-                selected:
-                    cashier.customerMode == CustomerSelectionMode.registered,
-                onTap: () {
-                  cashier.setCustomerMode(CustomerSelectionMode.registered);
-                },
-              ),
-              const SizedBox(height: 8),
-              _MinimalPillChip(
-                key: const ValueKey('customer_mode_new'),
-                label: '+ Pelanggan Baru',
-                selected:
-                    cashier.customerMode == CustomerSelectionMode.createNew,
-                onTap: () {
-                  cashier.setCustomerMode(CustomerSelectionMode.createNew);
-                  _customerNameController.clear();
-                  _customerPhoneController.clear();
-                  _deliveryAddressController.clear();
-                },
+              Row(
+                children: [
+                  Expanded(
+                    child: _MinimalPillChip(
+                      key: const ValueKey('customer_mode_new'),
+                      label: '+ Pelanggan Baru',
+                      selected:
+                          cashier.customerMode == CustomerSelectionMode.createNew,
+                      onTap: () {
+                        cashier.setCustomerMode(CustomerSelectionMode.createNew);
+                        _customerNameController.clear();
+                        _customerPhoneController.clear();
+                        _deliveryAddressController.clear();
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _MinimalPillChip(
+                      key: const ValueKey('customer_mode_registered'),
+                      label: 'Pelanggan Terdaftar',
+                      selected:
+                          cashier.customerMode ==
+                          CustomerSelectionMode.registered,
+                      onTap: () {
+                        cashier.setCustomerMode(
+                          CustomerSelectionMode.registered,
+                        );
+                      },
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 12),
               if (cashier.customerMode == CustomerSelectionMode.registered) ...[
@@ -1149,23 +1344,19 @@ class _PosCheckoutScreenState extends State<PosCheckoutScreen>
         );
 
       case PaymentMethod.transfer:
-        const banks = ['BCA', 'Mandiri', 'BRI'];
+        const bankAccounts = <String, String>{
+          'BCA': '5210 8842 19',
+          'Mandiri': '1330 0198 4421 0',
+          'BRI': '0421 0100 8821 503',
+        };
+        final activeNumber = bankAccounts[cashier.selectedBank] ?? '5210 8842 19';
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'Pilih Rekening Bank Tujuan',
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w600,
-                color: palette.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 8),
             Wrap(
               spacing: 8,
               runSpacing: 6,
-              children: banks.map((bank) {
+              children: bankAccounts.keys.map((bank) {
                 final selected = cashier.selectedBank == bank;
                 return _MinimalPillChip(
                   label: bank,
@@ -1175,55 +1366,90 @@ class _PosCheckoutScreenState extends State<PosCheckoutScreen>
                 );
               }).toList(),
             ),
-            const SizedBox(height: 8),
-            Text(
-              'Rekening TB. Dobrak Mandiri (${cashier.selectedBank}) siap diverifikasi mutasi.',
-              style: TextStyle(fontSize: 12, color: palette.textSecondary),
-            ),
-          ],
-        );
-
-      case PaymentMethod.qris:
-        return Row(
-          children: [
+            const SizedBox(height: 10),
             Container(
-              width: 42,
-              height: 42,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
-                color: palette.primarySoft,
+                color: palette.surfaceMuted,
                 borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: palette.border),
               ),
-              child: Icon(
-                Icons.qr_code_scanner_rounded,
-                size: 22,
-                color: palette.primary,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              child: Row(
                 children: [
-                  Text(
-                    'QRIS Dinamis Siap Dipindai',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 13.5,
-                      color: palette.textPrimary,
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Bank ${cashier.selectedBank}',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: palette.textSecondary,
+                          ),
+                        ),
+                        Text(
+                          activeNumber,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            color: palette.textPrimary,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  Text(
-                    'Nominal otomatis: ${CurrencyFormatter.formatIdr(cashier.grandTotal)}',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: palette.textSecondary,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
+                  IconButton(
+                    tooltip: 'Salin nomor rekening',
+                    icon: Icon(Icons.copy_rounded, size: 18, color: palette.primary),
+                    onPressed: () {
+                      Clipboard.setData(
+                        ClipboardData(text: activeNumber.replaceAll(' ', '')),
+                      );
+                      ScaffoldMessenger.maybeOf(context)
+                        ?..hideCurrentSnackBar()
+                        ..showSnackBar(
+                          SnackBar(
+                            content: Text('No. rekening ${cashier.selectedBank} disalin.'),
+                          ),
+                        );
+                    },
                   ),
                 ],
               ),
             ),
           ],
+        );
+
+      case PaymentMethod.qris:
+        return Center(
+          child: Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: palette.border),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.qr_code_2_rounded,
+                  size: 132,
+                  color: Colors.black87,
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'QRIS Statis • TB. Dobrak Mandiri',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.black87,
+                  ),
+                ),
+              ],
+            ),
+          ),
         );
 
       case PaymentMethod.tempo:
@@ -1335,121 +1561,87 @@ class _ProductCatalogRow extends StatelessWidget {
     final palette = AppColors.of(context);
 
     return AppSurfaceCard(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(15),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: product.isLowStock
-                      ? palette.dangerBg
-                      : palette.primarySoft,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(
-                  Icons.inventory_2_rounded,
-                  size: 20,
-                  color: product.isLowStock
-                      ? palette.dangerIcon
-                      : palette.primary,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      product.name,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: palette.textPrimary,
-                      ),
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      child: InkWell(
+        onTap: onAddToCart,
+        borderRadius: BorderRadius.circular(12),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    product.name,
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w600,
+                      color: palette.textPrimary,
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${product.sku} • ${product.category}',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: palette.textSecondary,
-                      ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${product.sku} • ${product.category} • Stok: ${product.baseUnit.formatQuantity(product.availableStock)}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: product.isLowStock
+                          ? palette.danger
+                          : palette.textSecondary,
+                    ),
+                  ),
+                  if (product.unitOptions.length > 1) ...[
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: product.unitOptions.map((option) {
+                        final isSelected = option.unit == activeOption.unit;
+                        return _MinimalPillChip(
+                          label: option.unit.label,
+                          selected: isSelected,
+                          compact: true,
+                          onTap: () => onSelectUnit(option.unit),
+                        );
+                      }).toList(),
                     ),
                   ],
-                ),
+                ],
               ),
-              const SizedBox(width: 8),
-              Flexible(
-                child: StatusPillBadge(
-                  icon: product.isLowStock
-                      ? Icons.warning_amber_rounded
-                      : Icons.check_circle_outline_rounded,
-                  label: product.reservedQuantity > 0
-                      ? 'Tersedia: ${product.baseUnit.formatQuantity(product.availableStock)} (Dipesan: ${product.baseUnit.formatQuantity(product.reservedQuantity)})'
-                      : 'Stok: ${product.baseUnit.formatQuantity(product.availableStock)}',
-                  color: product.isLowStock ? palette.danger : palette.success,
-                  backgroundColor: product.isLowStock
-                      ? palette.dangerBg
-                      : palette.successBg,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: product.unitOptions.map((option) {
-              final isSelected = option.unit == activeOption.unit;
-              return _MinimalPillChip(
-                label:
-                    '${option.unit.label} • ${CurrencyFormatter.formatIdr(option.price)}',
-                selected: isSelected,
-                compact: true,
-                onTap: () => onSelectUnit(option.unit),
-              );
-            }).toList(),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: Text(
-                  '${CurrencyFormatter.formatIdr(activeOption.price)} / ${activeOption.unit.label}',
+            ),
+            const SizedBox(width: 10),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  CurrencyFormatter.formatIdr(activeOption.price),
                   style: TextStyle(
-                    fontSize: 15,
+                    fontSize: 14,
                     fontWeight: FontWeight.w800,
                     color: palette.primary,
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              ElevatedButton.icon(
-                onPressed: onAddToCart,
-                style: ElevatedButton.styleFrom(
-                  minimumSize: const Size(48, 44),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 10,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                Text(
+                  '/ ${activeOption.unit.label}',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: palette.textSecondary,
                   ),
                 ),
-                icon: const Icon(Icons.add_shopping_cart_rounded, size: 16),
-                label: const Text('Tambah'),
+              ],
+            ),
+            const SizedBox(width: 8),
+            IconButton(
+              tooltip: 'Tambah ke keranjang',
+              onPressed: onAddToCart,
+              icon: Icon(
+                Icons.add_circle_outline_rounded,
+                color: palette.primary,
               ),
-            ],
-          ),
-        ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1461,6 +1653,7 @@ class _CartLineRow extends StatelessWidget {
     required this.onUnitChanged,
     required this.onIncrement,
     required this.onDecrement,
+    required this.onEditQuantity,
     required this.onRemove,
   });
 
@@ -1468,6 +1661,7 @@ class _CartLineRow extends StatelessWidget {
   final ValueChanged<ProductUnit> onUnitChanged;
   final VoidCallback onIncrement;
   final VoidCallback onDecrement;
+  final VoidCallback onEditQuantity;
   final VoidCallback onRemove;
 
   @override
@@ -1575,15 +1769,23 @@ class _CartLineRow extends StatelessWidget {
                     padding: EdgeInsets.zero,
                     icon: const Icon(Icons.remove_rounded, size: 17),
                   ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    child: Text(
-                      qtyDisplay,
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 13.5,
-                        color: palette.textPrimary,
-                        fontFeatures: const [FontFeature.tabularFigures()],
+                  InkWell(
+                    onTap: onEditQuantity,
+                    borderRadius: BorderRadius.circular(8),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      child: Text(
+                        qtyDisplay,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 13.5,
+                          color: palette.primary,
+                          decoration: TextDecoration.underline,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
                       ),
                     ),
                   ),

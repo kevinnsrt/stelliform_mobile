@@ -13,7 +13,30 @@ import 'package:stelliform_mobile/features/scm/controllers/procurement_controlle
 import 'package:stelliform_mobile/features/scm/data/models/procurement_model.dart';
 import 'package:stelliform_mobile/features/scm/presentation/widgets/procurement_order_card.dart';
 
-/// Stage 2 Finance Procurement Verification Queue (`Role: Finance`).
+enum _FinancePoFilter {
+  semua('Semua'),
+  menungguApproval('Menunggu Approval'),
+  disetujui('Disetujui'),
+  selesai('Selesai'),
+  ditolak('Ditolak');
+
+  const _FinancePoFilter(this.label);
+  final String label;
+
+  bool matches(ProcurementOrderModel order) => switch (this) {
+    _FinancePoFilter.semua => true,
+    _FinancePoFilter.menungguApproval =>
+      order.status == ProcurementStatus.diajukan ||
+          order.status == ProcurementStatus.verifikasiFinance,
+    _FinancePoFilter.disetujui => order.status == ProcurementStatus.disetujui,
+    _FinancePoFilter.selesai =>
+      order.status == ProcurementStatus.selesaiDiterima ||
+          order.status == ProcurementStatus.diterimaSebagian,
+    _FinancePoFilter.ditolak => order.status == ProcurementStatus.ditolak,
+  };
+}
+
+/// Stage 2 Finance Procurement Verification Queue & Full PO History (`Role: Finance`).
 class FinanceProcurementScreen extends StatefulWidget {
   const FinanceProcurementScreen({super.key});
 
@@ -23,7 +46,7 @@ class FinanceProcurementScreen extends StatefulWidget {
 }
 
 class _FinanceProcurementScreenState extends State<FinanceProcurementScreen> {
-  bool _showQueueOnly = true;
+  _FinancePoFilter _statusFilter = _FinancePoFilter.semua;
 
   @override
   void initState() {
@@ -294,9 +317,9 @@ class _FinanceProcurementScreenState extends State<FinanceProcurementScreen> {
     final procurement = context.watch<ProcurementController>();
     final palette = AppColors.of(context);
     final partialOrders = procurement.partialFollowUpQueue;
-    final orders = _showQueueOnly
-        ? procurement.financePendingQueue
-        : procurement.allOrders;
+    final orders = procurement.allOrders
+        .where(_statusFilter.matches)
+        .toList(growable: false);
 
     return Scaffold(
       appBar: AppBar(
@@ -328,21 +351,19 @@ class _FinanceProcurementScreenState extends State<FinanceProcurementScreen> {
               color: palette.surface,
               width: double.infinity,
               padding: const EdgeInsets.symmetric(vertical: 12),
-              child: PillFilterRow<bool>(
+              child: PillFilterRow<_FinancePoFilter>(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
-                items: [
-                  PillFilterItem(
-                    value: true,
-                    label:
-                        'Antrean Diajukan (${procurement.financePendingQueue.length})',
-                  ),
-                  PillFilterItem(
-                    value: false,
-                    label: 'Semua Riwayat (${procurement.allOrders.length})',
-                  ),
-                ],
-                selectedValue: _showQueueOnly,
-                onSelected: (val) => setState(() => _showQueueOnly = val),
+                items: _FinancePoFilter.values
+                    .map(
+                      (f) => PillFilterItem(
+                        value: f,
+                        label:
+                            '${f.label} (${procurement.allOrders.where(f.matches).length})',
+                      ),
+                    )
+                    .toList(growable: false),
+                selectedValue: _statusFilter,
+                onSelected: (val) => setState(() => _statusFilter = val),
               ),
             ),
             if (procurement.errorMessage != null)
@@ -364,21 +385,21 @@ class _FinanceProcurementScreenState extends State<FinanceProcurementScreen> {
                   : orders.isEmpty && partialOrders.isEmpty
                   ? ErpEmptyState(
                       icon: Icons.rule_folder_outlined,
-                      title: _showQueueOnly
-                          ? 'Tidak ada PO berstatus Diajukan untuk diverifikasi.'
+                      title: _statusFilter != _FinancePoFilter.semua
+                          ? 'Tidak ada PO pada filter "${_statusFilter.label}".'
                           : 'Belum ada riwayat pengadaan barang.',
-                      subtitle: _showQueueOnly
-                          ? 'Seluruh pengajuan dari Gudang sudah diproses atau belum ada PO baru.'
+                      subtitle: _statusFilter != _FinancePoFilter.semua
+                          ? 'Pilih filter "Semua" untuk melihat seluruh riwayat PO.'
                           : 'Pengajuan PO dari Gudang akan tercatat pada daftar ini.',
-                      actionLabel: _showQueueOnly
+                      actionLabel: _statusFilter != _FinancePoFilter.semua
                           ? 'Lihat Semua Riwayat'
                           : 'Muat Ulang',
-                      actionIcon: _showQueueOnly
+                      actionIcon: _statusFilter != _FinancePoFilter.semua
                           ? Icons.list_alt_rounded
                           : Icons.refresh_rounded,
                       onAction: () {
-                        if (_showQueueOnly) {
-                          setState(() => _showQueueOnly = false);
+                        if (_statusFilter != _FinancePoFilter.semua) {
+                          setState(() => _statusFilter = _FinancePoFilter.semua);
                         } else {
                           procurement.loadAll(
                             procurementEndpoint:

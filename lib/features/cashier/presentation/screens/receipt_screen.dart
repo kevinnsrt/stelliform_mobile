@@ -14,6 +14,7 @@ import 'package:stelliform_mobile/features/cashier/controllers/cashier_controlle
 import 'package:stelliform_mobile/features/cashier/data/cashier_models.dart';
 import 'package:stelliform_mobile/features/cashier/data/models/transaction_model.dart';
 import 'package:stelliform_mobile/features/cashier/utils/whatsapp_receipt_helper.dart';
+import 'package:stelliform_mobile/features/owner/data/store_settings_store.dart';
 
 /// Executive digital POS transaction receipt screen with WhatsApp (`wa.me`) and Copy actions.
 class ReceiptScreen extends StatelessWidget {
@@ -171,11 +172,18 @@ class _ReceiptCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'TB. DOBRAK MANDIRI',
+                      StoreSettingsStore.namaToko.toUpperCase(),
                       style: TextStyle(
                         fontSize: 15.5,
                         fontWeight: FontWeight.w800,
                         color: palette.textPrimary,
+                      ),
+                    ),
+                    Text(
+                      StoreSettingsStore.alamatToko,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: palette.textSecondary,
                       ),
                     ),
                     Text(

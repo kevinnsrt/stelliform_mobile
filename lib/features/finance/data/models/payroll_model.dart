@@ -4,32 +4,48 @@ import 'package:stelliform_mobile/features/scm/data/pengiriman_model.dart';
 
 /// Payroll slip workflow states synchronized with Laravel backend.
 enum PayrollStatus {
+  menungguApprovalOwner,
+  disetujuiOwner,
+  dicairkan,
   draft,
   verifikasiFinance,
   dibayar;
 
-  /// Canonical backend string (`DRAFT`, `VERIFIKASI_FINANCE`, `DIBAYAR`).
+  /// Canonical backend string.
   String get backendCode => switch (this) {
+    PayrollStatus.menungguApprovalOwner => 'MENUNGGU_APPROVAL_OWNER',
+    PayrollStatus.disetujuiOwner => 'DISETUJUI_OWNER',
+    PayrollStatus.dicairkan => 'DICAIRKAN',
     PayrollStatus.draft => 'DRAFT',
     PayrollStatus.verifikasiFinance => 'VERIFIKASI_FINANCE',
     PayrollStatus.dibayar => 'DIBAYAR',
   };
 
   /// Badge text shown on cards and detail sheets.
-  String get label => backendCode;
+  String get label => switch (this) {
+    PayrollStatus.menungguApprovalOwner => 'Menunggu Approval Owner',
+    PayrollStatus.disetujuiOwner => 'Disetujui Owner',
+    PayrollStatus.dicairkan => 'Dicairkan',
+    PayrollStatus.draft => 'Draf',
+    PayrollStatus.verifikasiFinance => 'Verifikasi Finance',
+    PayrollStatus.dibayar => 'Dibayar',
+  };
 
-  /// Semantic status color: Amber for DRAFT, Blue for VERIFIKASI_FINANCE, Emerald for DIBAYAR.
+  /// Semantic status color.
   Color colorFor(AppPalette palette) => switch (this) {
-    PayrollStatus.draft => palette.warning,
+    PayrollStatus.menungguApprovalOwner || PayrollStatus.draft => palette.warning,
+    PayrollStatus.disetujuiOwner ||
     PayrollStatus.verifikasiFinance => palette.info,
-    PayrollStatus.dibayar => palette.primary,
+    PayrollStatus.dicairkan || PayrollStatus.dibayar => palette.primary,
   };
 
   /// Soft translucent background paired with [colorFor].
   Color softColorFor(AppPalette palette) => switch (this) {
+    PayrollStatus.menungguApprovalOwner ||
     PayrollStatus.draft => palette.warningSoft,
+    PayrollStatus.disetujuiOwner ||
     PayrollStatus.verifikasiFinance => palette.infoSoft,
-    PayrollStatus.dibayar => palette.primarySoft,
+    PayrollStatus.dicairkan || PayrollStatus.dibayar => palette.primarySoft,
   };
 
   /// Parses a backend `status` string safely into [PayrollStatus].
@@ -40,11 +56,15 @@ enum PayrollStatus {
         .replaceAll('-', '_')
         .replaceAll(' ', '_');
     return switch (normalized) {
+      'MENUNGGU_APPROVAL_OWNER' => PayrollStatus.menungguApprovalOwner,
+      'DISETUJUI_OWNER' => PayrollStatus.disetujuiOwner,
+      'DICAIRKAN' => PayrollStatus.dicairkan,
       'VERIFIKASI_FINANCE' ||
       'TERVERIFIKASI' ||
       'VERIFIED' => PayrollStatus.verifikasiFinance,
       'DIBAYAR' || 'PAID' || 'LUNAS' || 'SELESAI' => PayrollStatus.dibayar,
-      _ => PayrollStatus.draft,
+      'DRAFT' => PayrollStatus.draft,
+      _ => PayrollStatus.menungguApprovalOwner,
     };
   }
 }
@@ -179,7 +199,17 @@ class PayrollModel {
   final List<PengirimanModel> riwayatDelivery;
 
   /// Whether salary payout has completed.
-  bool get isPaid => status == PayrollStatus.dibayar;
+  bool get isPaid =>
+      status == PayrollStatus.dibayar || status == PayrollStatus.dicairkan;
+
+  /// Whether Owner can approve this payroll slip.
+  bool get canOwnerApprove =>
+      status == PayrollStatus.menungguApprovalOwner ||
+      status == PayrollStatus.draft ||
+      status == PayrollStatus.verifikasiFinance;
+
+  /// Whether Finance can disburse this payroll slip.
+  bool get canDisburse => status == PayrollStatus.disetujuiOwner;
 
   /// Indonesian month + year period title (e.g. `November 2026`).
   String get periodLabel => '${monthName(periodeBulan)} $periodeTahun';

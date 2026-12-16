@@ -1,6 +1,7 @@
 import '../../../../app/utils/currency_formatter.dart';
 import '../../../../app/utils/date_formatter.dart';
 import '../cashier_models.dart';
+import 'package:stelliform_mobile/features/owner/data/store_settings_store.dart';
 import '../../../scm/data/pengiriman_model.dart';
 
 /// Itemized POS receipt line mapping backend `detail_transaksi`.
@@ -465,8 +466,8 @@ class TransactionModel {
   /// Formats a human-readable receipt text block for WhatsApp / clipboard sharing.
   String toShareableText() {
     final buffer = StringBuffer()
-      ..writeln('STELLIFORM BY DOBRAK MANDIRI')
-      ..writeln('Jl. Raya Industri Bangunan No. 88, Surabaya')
+      ..writeln(StoreSettingsStore.namaToko.toUpperCase())
+      ..writeln(StoreSettingsStore.alamatToko)
       ..writeln('----------------------------------------')
       ..writeln('No. Struk   : $nomorStruk')
       ..writeln(

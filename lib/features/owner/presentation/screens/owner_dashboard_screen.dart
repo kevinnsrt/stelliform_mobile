@@ -78,6 +78,11 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
         actions: [
           const ThemeToggleButton(),
           IconButton(
+            tooltip: 'Pengaturan Toko',
+            icon: const Icon(Icons.storefront_rounded),
+            onPressed: () => ErpNavPaths.go(context, AppRoutes.storeSettings),
+          ),
+          IconButton(
             tooltip: 'Muat Ulang Analitik',
             icon: owner.isRefreshing
                 ? SizedBox(
@@ -199,6 +204,30 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
                     variant: CustomButtonVariant.executive,
                     onPressed: () =>
                         ErpNavPaths.go(context, AppRoutes.pnlReport),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: CustomButton(
+                    label: 'Master Produk',
+                    icon: Icons.inventory_rounded,
+                    variant: CustomButtonVariant.secondary,
+                    onPressed: () =>
+                        ErpNavPaths.go(context, AppRoutes.productMaster),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: CustomButton(
+                    label: 'Approval Gaji',
+                    icon: Icons.payments_rounded,
+                    variant: CustomButtonVariant.secondary,
+                    onPressed: () =>
+                        ErpNavPaths.go(context, AppRoutes.payroll),
                   ),
                 ),
               ],

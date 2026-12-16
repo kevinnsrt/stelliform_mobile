@@ -65,7 +65,7 @@ class _PnlReportScreenState extends State<PnlReportScreen> {
         pnl.grossRevenue,
       ],
       _PnlSegment.pendapatan => [
-        pnl.tempoReceivables,
+        pnl.operatingExpenses,
         pnl.netProfit.clamp(0.0, double.infinity),
         pnl.grossProfit.clamp(0.0, double.infinity),
         pnl.grossRevenue,
@@ -250,15 +250,6 @@ class _PnlReportScreenState extends State<PnlReportScreen> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                Text(
-                  'Piutang Tempo Aktif: ${CurrencyFormatter.formatIdr(pnl.tempoReceivables)}',
-                  style: TextStyle(
-                    color: palette.textSecondary,
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w500,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
               ],
             ),
           ),
@@ -291,7 +282,7 @@ class _PnlReportScreenState extends State<PnlReportScreen> {
                   const SizedBox(height: 14),
                   SmoothTrendAreaChart(
                     labels: _segment == _PnlSegment.pendapatan
-                        ? const ['Piutang', 'Laba Bersih', 'Laba Kotor', 'Omzet']
+                        ? const ['Operasional', 'Laba Bersih', 'Laba Kotor', 'Omzet']
                         : trendLabels,
                     primarySeries: primaryTrend,
                   ),
